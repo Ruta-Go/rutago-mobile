@@ -84,4 +84,11 @@ describe('pantalla de bienvenida', () => {
     await fireEvent.press(screen.getByTestId('boton-continuar'));
     expect(empujar).toHaveBeenCalledWith('/iniciar-sesion?rol=conductor');
   });
+
+  it('ofrece entrada directa sin rol para que el administrador pueda ingresar', async () => {
+    await render(<PantallaBienvenida />);
+
+    await fireEvent.press(screen.getByTestId('entrada-directa'));
+    expect(empujar).toHaveBeenCalledWith('/iniciar-sesion');
+  });
 });
