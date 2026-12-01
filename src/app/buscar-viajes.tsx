@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   ScrollView,
   StyleSheet,
   Text,
@@ -120,9 +121,29 @@ export default function BuscarViajesScreen() {
       setCargando(true);
       const permiso = await Location.requestForegroundPermissionsAsync();
       if (permiso.status !== 'granted') {
+        if (permiso.canAskAgain) {
+          Alert.alert(
+            'Permiso de ubicación',
+            'Debes permitir el uso de la ubicación para buscar rutas cercanas reales.',
+          );
+        } else {
+          Alert.alert(
+            'Permiso de ubicación bloqueado',
+            'Negaste el permiso de ubicación. Actívalo desde los ajustes del teléfono para buscar rutas cercanas.',
+            [
+              { text: 'Ahora no', style: 'cancel' },
+              { text: 'Abrir ajustes', onPress: () => void Linking.openSettings() },
+            ],
+          );
+        }
+        return;
+      }
+
+      const gpsActivo = await Location.hasServicesEnabledAsync();
+      if (!gpsActivo) {
         Alert.alert(
-          'Permiso de ubicación',
-          'Debes permitir el uso de la ubicación para buscar rutas cercanas reales.',
+          'Ubicación desactivada',
+          'Activa el GPS del dispositivo para buscar rutas cercanas.',
         );
         return;
       }
