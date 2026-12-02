@@ -11,12 +11,13 @@ import {
 } from 'react-native';
 import * as Location from 'expo-location';
 import { isAxiosError, type AxiosError } from 'axios';
-import { router, Stack } from 'expo-router';
+import { router } from 'expo-router';
 
 import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
-import { volverSeguro } from '@/utils/navegacion';
+import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
+import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 
-import { api, extraerLista } from '../services/api';
+import { api, extraerLista } from '@/services/api';
 
 /** Contrato real de /rutas/destino: horarios es un arreglo de horas (string). */
 type Ruta = {
@@ -190,21 +191,31 @@ export default function BuscarViajesScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ headerShown: false }} />
-
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.contenido}
         keyboardShouldPersistTaps="handled">
-        <Pressable style={styles.volver} onPress={() => volverSeguro()}>
-          <Text style={styles.volverTexto}>← Volver</Text>
-        </Pressable>
+        <EncabezadoPestana
+          titulo="Buscar viajes"
+          subtitulo="Encuentra un viaje que se adapte a tu destino"
+        />
 
-        <Text style={styles.marca}>RUTA GO</Text>
-        <Text style={styles.titulo}>Buscar viajes</Text>
-        <Text style={styles.descripcion}>
-          Encuentra un viaje que se adapte a tu destino
-        </Text>
+        <View style={styles.accesos}>
+          <Pressable
+            testID="acceso-disponibles"
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.acceso, pressed && styles.accesoPresionado]}
+            onPress={() => router.push('/viajes-disponibles')}>
+            <Text style={styles.accesoTexto}>Viajes disponibles</Text>
+          </Pressable>
+          <Pressable
+            testID="acceso-solicitar"
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.acceso, pressed && styles.accesoPresionado]}
+            onPress={() => router.push('/crear-viaje')}>
+            <Text style={styles.accesoTexto}>Solicitar viaje</Text>
+          </Pressable>
+        </View>
 
         <View style={styles.tarjeta}>
           <Text style={styles.etiqueta}>Barrio o punto de origen</Text>
@@ -409,31 +420,24 @@ const styles = StyleSheet.create({
     paddingTop: 45,
     paddingBottom: 35,
   },
-  volver: {
-    alignSelf: 'flex-start',
-    marginBottom: 18,
+  accesos: {
+    flexDirection: 'row',
+    gap: Espacios.sm,
   },
-  volverTexto: {
-    color: '#087A35',
-    fontSize: 14,
+  acceso: {
+    flex: 1,
+    paddingVertical: Espacios.md,
+    borderRadius: Radios.medio,
+    backgroundColor: Colores.primarioSuave,
+    alignItems: 'center',
+  },
+  accesoPresionado: {
+    opacity: 0.8,
+  },
+  accesoTexto: {
+    color: Colores.primario,
+    fontSize: Tipografia.etiqueta,
     fontWeight: '700',
-  },
-  marca: {
-    color: '#087A35',
-    fontSize: 22,
-    fontWeight: '900',
-    letterSpacing: 4,
-  },
-  titulo: {
-    color: '#202936',
-    fontSize: 27,
-    fontWeight: '800',
-    marginTop: 24,
-  },
-  descripcion: {
-    color: '#687385',
-    fontSize: 14,
-    marginTop: 8,
   },
   tarjeta: {
     marginTop: 28,

@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { isAxiosError, type AxiosError } from 'axios';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 
 import { volverSeguro } from '@/utils/navegacion';
 
@@ -276,10 +276,7 @@ export default function GestionDetalleScreen() {
       Alert.alert('Listo', 'La información se guardó en el backend.', [
         {
           text: 'Ver listado',
-          onPress: () =>
-            router.replace(
-              `/gestion?recurso=${recurso}` as Parameters<typeof router.push>[0],
-            ),
+          onPress: () => volverSeguro(`/gestion?recurso=${recurso}`),
         },
       ]);
     } catch (error) {

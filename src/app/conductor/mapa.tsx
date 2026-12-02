@@ -10,10 +10,10 @@ import {
 } from 'react-native';
 import * as Location from 'expo-location';
 import { isAxiosError, type AxiosError } from 'axios';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 
 import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
-import { volverSeguro } from '@/utils/navegacion';
+import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
 
 import {
   ESTADOS_VEHICULO,
@@ -67,6 +67,11 @@ export default function ReportarUbicacionScreen() {
   const [viajeId, setViajeId] = useState<number | null>(
     params.viajeId ? Number(params.viajeId) : null,
   );
+  const [viajeIdParametro, setViajeIdParametro] = useState(params.viajeId);
+  if (params.viajeId !== viajeIdParametro) {
+    setViajeIdParametro(params.viajeId);
+    if (params.viajeId) setViajeId(Number(params.viajeId));
+  }
   const [cargando, setCargando] = useState(true);
   const [enviando, setEnviando] = useState(false);
   const [monitoreando, setMonitoreando] = useState(false);
@@ -377,18 +382,11 @@ export default function ReportarUbicacionScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ headerShown: false }} />
-
       <ScrollView style={styles.container} contentContainerStyle={styles.contenido}>
-        <Pressable style={styles.volver} onPress={() => volverSeguro()}>
-          <Text style={styles.volverTexto}>← Volver</Text>
-        </Pressable>
-
-        <Text style={styles.marca}>RUTA GO</Text>
-        <Text style={styles.titulo}>Reportar ubicación</Text>
-        <Text style={styles.descripcion}>
-          Envía tu coordenada real del GPS al backend y a los pasajeros del viaje.
-        </Text>
+        <EncabezadoPestana
+          titulo="Mapa"
+          subtitulo="Reporta la ubicación real del vehículo a tus pasajeros"
+        />
 
         {rolId !== ROLES.CONDUCTOR ? (
           <View style={styles.vacio}>
@@ -490,12 +488,7 @@ export default function ReportarUbicacionScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
-  contenido: { padding: 24, paddingTop: 65, paddingBottom: 40 },
-  volver: { marginBottom: 22 },
-  volverTexto: { color: '#087A35', fontSize: 15, fontWeight: '700' },
-  marca: { color: '#087A35', fontSize: 22, fontWeight: '900', letterSpacing: 4 },
-  titulo: { color: '#202936', fontSize: 27, fontWeight: '800', marginTop: 16 },
-  descripcion: { color: '#687385', fontSize: 14, marginTop: 8, lineHeight: 20 },
+  contenido: { padding: 24, paddingTop: 52, paddingBottom: 40 },
   estado: { alignItems: 'center', padding: 35 },
   estadoTexto: { color: '#687385', marginTop: 12 },
   vacio: {

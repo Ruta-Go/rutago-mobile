@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -10,12 +10,11 @@ import {
   View,
 } from 'react-native';
 import { isAxiosError, type AxiosError } from 'axios';
-import { Stack, router } from 'expo-router';
-
-import { volverSeguro } from '@/utils/navegacion';
+import { router } from 'expo-router';
 
 import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
 import { ROLES } from '@/constants/roles';
+import { Colores } from '@/constants/tema';
 import { useRealtime, type EventoTiempoReal } from '@/hooks/useRealtime';
 import { useSesion } from '@/hooks/useSesion';
 import { api, extraerDatos, extraerLista } from '@/services/api';
@@ -81,7 +80,19 @@ type UbicacionEnVivo = {
   origen?: 'rest' | 'websocket';
 };
 
-export default function MisViajesScreen() {
+type Propiedades = {
+  estados?: number[];
+  cabecera?: ReactNode;
+  vacioTitulo?: string;
+  vacioTexto?: string;
+};
+
+export default function ListaMisViajes({
+  estados,
+  cabecera,
+  vacioTitulo = 'Todavía no tienes viajes',
+  vacioTexto = 'Cuando solicites o te asignen un viaje, aparecerá aquí con su estado real.',
+}: Propiedades) {
   const { usuario } = useSesion();
   const rolId = Number(usuario?.rolId ?? usuario?.rol?.id);
   const [viajes, setViajes] = useState<Viaje[]>([]);
@@ -219,12 +230,36 @@ export default function MisViajesScreen() {
     ]);
   };
 
+  const bajarse = (viaje: Viaje) => {
+    Alert.alert('Bajarme del viaje', `¿Quieres salir del viaje #${viaje.id}?`, [
+      { text: 'Volver', style: 'cancel' },
+      {
+        text: 'Bajarme',
+        onPress: async () => {
+          if (accionEnCurso) return;
+          setAccionEnCurso(`${viaje.id}-bajarse`);
+          try {
+            const respuesta = await api.delete<unknown>(`/viajes/${viaje.id}/bajarse`);
+            const cuerpo = respuesta.data as { message?: string };
+            Alert.alert('Listo', cuerpo?.message ?? 'Saliste del viaje.');
+            await cargar();
+          } catch (error) {
+            Alert.alert('Error', mensajeError(error));
+          } finally {
+            setAccionEnCurso(null);
+          }
+        },
+      },
+    ]);
+  };
+
   const estado = (viaje: Viaje) => idEstado(viaje);
+  const visibles = estados
+    ? viajes.filter((viaje) => estados.includes(idEstado(viaje) ?? -1))
+    : viajes;
 
   return (
     <>
-      <Stack.Screen options={{ headerShown: false }} />
-
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.contenido}
@@ -238,15 +273,7 @@ export default function MisViajesScreen() {
             colors={['#087A35']}
           />
         }>
-        <Pressable style={styles.volver} onPress={() => volverSeguro()}>
-          <Text style={styles.volverTexto}>← Volver</Text>
-        </Pressable>
-
-        <Text style={styles.marca}>RUTA GO</Text>
-        <Text style={styles.titulo}>Mis viajes</Text>
-        <Text style={styles.descripcion}>
-          Viajes en los que participas como {rolId === ROLES.CONDUCTOR ? 'conductor' : 'pasajero'}.
-        </Text>
+        {cabecera}
 
         {cargando && (
           <View style={styles.estado}>
@@ -255,18 +282,16 @@ export default function MisViajesScreen() {
           </View>
         )}
 
-        {!cargando && viajes.length === 0 && (
+        {!cargando && visibles.length === 0 && (
           <View style={styles.vacio}>
             <Text style={styles.icono}>🚗</Text>
-            <Text style={styles.vacioTitulo}>Todavía no tienes viajes</Text>
-            <Text style={styles.vacioTexto}>
-              Cuando solicites o te asignen un viaje, aparecerá aquí con su estado real.
-            </Text>
+            <Text style={styles.vacioTitulo}>{vacioTitulo}</Text>
+            <Text style={styles.vacioTexto}>{vacioTexto}</Text>
           </View>
         )}
 
         {!cargando &&
-          viajes.map((viaje) => {
+          visibles.map((viaje) => {
             const id = estado(viaje);
             const ubicacion = ubicaciones[viaje.id];
             const latitud = ubicacion?.latitud ?? viaje.vehiculo?.latitud;
@@ -356,17 +381,28 @@ export default function MisViajesScreen() {
                 ) : null}
 
                 <View style={styles.acciones}>
+                  <Pressable
+                    testID={`detalle-${viaje.id}`}
+                    style={styles.botonSecundario}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/detalle-viaje',
+                        params: { viajeId: String(viaje.id) },
+                      })
+                    }>
+                    <Text style={styles.textoBotonSecundario}>Ver detalle</Text>
+                  </Pressable>
+
                   {rolId === ROLES.CONDUCTOR &&
                     (id === ESTADO_VIAJE.ACEPTADO ||
                       id === ESTADO_VIAJE.EN_CURSO) && (
                       <Pressable
                         style={styles.botonAccion}
                         onPress={() =>
-                          router.push(
-                            `/reportar-ubicacion?viajeId=${viaje.id}` as Parameters<
-                              typeof router.push
-                            >[0],
-                          )
+                          router.push({
+                            pathname: '/conductor/mapa',
+                            params: { viajeId: String(viaje.id) },
+                          })
                         }>
                         <Text style={styles.textoBoton}>Reportar GPS</Text>
                       </Pressable>
@@ -434,6 +470,21 @@ export default function MisViajesScreen() {
                         )}
                       </Pressable>
                     )}
+
+                  {rolId === ROLES.PASAJERO &&
+                    (id === ESTADO_VIAJE.BUSCANDO || id === ESTADO_VIAJE.ACEPTADO) && (
+                      <Pressable
+                        testID={`bajarse-${viaje.id}`}
+                        style={styles.botonSecundario}
+                        disabled={accionEnCurso !== null}
+                        onPress={() => bajarse(viaje)}>
+                        {accionEnCurso === `${viaje.id}-bajarse` ? (
+                          <ActivityIndicator size="small" color={Colores.primario} />
+                        ) : (
+                          <Text style={styles.textoBotonSecundario}>Bajarme</Text>
+                        )}
+                      </Pressable>
+                    )}
                 </View>
               </View>
             );
@@ -445,12 +496,7 @@ export default function MisViajesScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
-  contenido: { padding: 24, paddingTop: 65 },
-  volver: { marginBottom: 22 },
-  volverTexto: { color: '#087A35', fontSize: 15, fontWeight: '700' },
-  marca: { color: '#087A35', fontSize: 22, fontWeight: '900', letterSpacing: 4 },
-  titulo: { color: '#202936', fontSize: 27, fontWeight: '800', marginTop: 16 },
-  descripcion: { color: '#687385', fontSize: 14, marginTop: 8, lineHeight: 20 },
+  contenido: { padding: 24, paddingTop: 52 },
   estado: { alignItems: 'center', padding: 35 },
   estadoTexto: { color: '#687385', marginTop: 12 },
   vacio: {

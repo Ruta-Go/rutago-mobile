@@ -5,7 +5,7 @@ import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import { TabBarPorRol } from '@/components/navegacion/TabBarPorRol';
+import { BloqueoBiometrico } from '@/components/seguridad/BloqueoBiometrico';
 import { ToastProvider } from '@/components/ui';
 import { ROLES } from '@/constants/roles';
 import { Colores } from '@/constants/tema';
@@ -19,9 +19,8 @@ void SplashScreen.preventAutoHideAsync();
 
 function Navegador() {
   const { token, usuario, cargando } = useSesion();
-  const rolId = Number(usuario?.rolId ?? usuario?.rol?.id);
   const autenticado = Boolean(token);
-  const esAdministrador = autenticado && rolId === ROLES.ADMINISTRADOR;
+  const rolId = Number(usuario?.rolId ?? usuario?.rol?.id);
 
   if (cargando) {
     return (
@@ -32,35 +31,41 @@ function Navegador() {
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={!autenticado} redirectTo="/dashboard">
-        <Stack.Screen name="index" />
-        <Stack.Screen name="iniciar-sesion" />
-        <Stack.Screen name="registro" />
-        <Stack.Screen name="recuperar-password" />
-      </Stack.Protected>
+    <BloqueoBiometrico>
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Protected guard={!autenticado} redirectTo="/dashboard">
+          <Stack.Screen name="index" />
+          <Stack.Screen name="iniciar-sesion" />
+          <Stack.Screen name="registro" />
+          <Stack.Screen name="recuperar-password" />
+        </Stack.Protected>
 
-      <Stack.Protected guard={autenticado} redirectTo="/">
-        <Stack.Screen name="dashboard" />
-        <Stack.Screen name="buscar-viajes" />
-        <Stack.Screen name="crear-viaje" />
-        <Stack.Screen name="viajes-disponibles" />
-        <Stack.Screen name="aceptar-viaje" />
-        <Stack.Screen name="mis-viajes" />
-        <Stack.Screen name="detalle-viaje" />
-        <Stack.Screen name="mis-solicitudes" />
-        <Stack.Screen name="mi-perfil" />
-        <Stack.Screen name="notificaciones" />
-        <Stack.Screen name="reportar-ubicacion" />
-      </Stack.Protected>
+        <Stack.Protected guard={autenticado} redirectTo="/">
+          <Stack.Screen name="dashboard" />
+          <Stack.Screen name="detalle-viaje" />
+          <Stack.Screen name="notificaciones" />
 
-      <Stack.Protected guard={esAdministrador} redirectTo="/dashboard">
-        <Stack.Screen name="panel-gestion" />
-        <Stack.Screen name="gestion" />
-        <Stack.Screen name="gestion-detalle" />
-        <Stack.Screen name="crear-notificacion" />
-      </Stack.Protected>
-    </Stack>
+          <Stack.Protected guard={rolId === ROLES.PASAJERO} redirectTo="/dashboard">
+            <Stack.Screen name="pasajero" />
+            <Stack.Screen name="crear-viaje" />
+            <Stack.Screen name="viajes-disponibles" />
+          </Stack.Protected>
+
+          <Stack.Protected guard={rolId === ROLES.CONDUCTOR} redirectTo="/dashboard">
+            <Stack.Screen name="conductor" />
+            <Stack.Screen name="aceptar-viaje" />
+          </Stack.Protected>
+
+          <Stack.Protected guard={rolId === ROLES.ADMINISTRADOR} redirectTo="/dashboard">
+            <Stack.Screen name="admin" />
+            <Stack.Screen name="gestion" />
+            <Stack.Screen name="gestion-detalle" />
+            <Stack.Screen name="crear-notificacion" />
+            <Stack.Screen name="mi-perfil" />
+          </Stack.Protected>
+        </Stack.Protected>
+      </Stack>
+    </BloqueoBiometrico>
   );
 }
 
@@ -89,12 +94,9 @@ export default function RootLayout() {
               <ActivityIndicator size="large" color={Colores.primario} />
             </View>
           ) : (
-            <>
-              <View style={styles.cuerpo}>
-                <Navegador />
-              </View>
-              <TabBarPorRol />
-            </>
+            <View style={styles.cuerpo}>
+              <Navegador />
+            </View>
           )}
         </View>
       </SesionProvider>

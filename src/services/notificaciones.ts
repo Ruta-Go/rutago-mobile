@@ -66,15 +66,10 @@ export async function registrarNotificaciones(): Promise<string | null> {
 
 export type DestinoPush =
   | '/notificaciones'
-  | '/mis-viajes'
   | '/dashboard'
   | `/detalle-viaje?viajeId=${number}`;
 
-const DESTINOS_PERMITIDOS: DestinoPush[] = [
-  '/notificaciones',
-  '/mis-viajes',
-  '/dashboard',
-];
+const DESTINOS_PERMITIDOS: DestinoPush[] = ['/notificaciones', '/dashboard'];
 
 export function destinoDeNotificacion(datos: unknown): DestinoPush {
   const registro =

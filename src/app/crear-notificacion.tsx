@@ -120,7 +120,7 @@ export default function CrearNotificacionScreen() {
         {
           text: 'Volver al panel',
           onPress: () =>
-            router.replace('/panel-gestion' as Parameters<typeof router.push>[0]),
+            router.replace('/admin/panel'),
         },
       ]);
     } catch (error) {

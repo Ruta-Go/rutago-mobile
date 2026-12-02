@@ -84,7 +84,7 @@ export default function AceptarViajeScreen() {
         {
           text: 'Ver mis viajes',
           onPress: () =>
-            router.replace('/mis-viajes' as Parameters<typeof router.push>[0]),
+            router.replace('/conductor/viajes'),
         },
       ]);
     } catch (error) {

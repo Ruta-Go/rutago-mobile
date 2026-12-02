@@ -133,7 +133,8 @@ describe('servicio de notificaciones', () => {
     });
 
     it('respetó una ruta permitida y descartó las desconocidas', () => {
-      expect(destinoDeNotificacion({ ruta: '/mis-viajes' })).toBe('/mis-viajes');
+      expect(destinoDeNotificacion({ ruta: '/dashboard' })).toBe('/dashboard');
+      expect(destinoDeNotificacion({ ruta: '/mis-viajes' })).toBe('/notificaciones');
       expect(destinoDeNotificacion({ ruta: '/panel-gestion' })).toBe(
         '/notificaciones',
       );

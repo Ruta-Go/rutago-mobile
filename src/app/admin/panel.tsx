@@ -9,12 +9,12 @@ import {
   View,
 } from 'react-native';
 import { isAxiosError, type AxiosError } from 'axios';
-import { router, Stack } from 'expo-router';
+import { router, type Href } from 'expo-router';
 
-import { volverSeguro } from '@/utils/navegacion';
-
+import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
 import { RECURSOS } from '@/constants/gestion';
-import { ROLES, esRolValido, nombreRol } from '@/constants/roles';
+import { ROLES, nombreRol } from '@/constants/roles';
+import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 import { useSesion } from '@/hooks/useSesion';
 import { listarRecurso } from '@/services/recursos';
 
@@ -23,12 +23,12 @@ type Modulo = {
   titulo: string;
   descripcion: string;
   icono: string;
-  ruta: string;
+  ruta: Href;
   recurso?: keyof typeof RECURSOS;
 };
 
 const MODULOS_ADMIN: Modulo[] = [
-  { clave: 'usuarios', titulo: 'Usuarios', descripcion: 'Cuentas, roles y estado', icono: '👥', ruta: '/gestion?recurso=usuarios', recurso: 'usuarios' },
+  { clave: 'usuarios', titulo: 'Usuarios', descripcion: 'Cuentas, roles y estado', icono: '👥', ruta: '/admin/usuarios', recurso: 'usuarios' },
   { clave: 'conductores', titulo: 'Conductores', descripcion: 'Licencias y estados', icono: '🧑‍✈️', ruta: '/gestion?recurso=conductores', recurso: 'conductores' },
   { clave: 'pasajeros', titulo: 'Pasajeros', descripcion: 'Datos y documentos', icono: '🎫', ruta: '/gestion?recurso=pasajeros', recurso: 'pasajeros' },
   { clave: 'vehiculos', titulo: 'Vehículos', descripcion: 'Placas, estados y GPS', icono: '🚐', ruta: '/gestion?recurso=vehiculos', recurso: 'vehiculos' },
@@ -38,6 +38,7 @@ const MODULOS_ADMIN: Modulo[] = [
   { clave: 'comunas', titulo: 'Comunas', descripcion: 'Catálogo de ubicación', icono: '📍', ruta: '/gestion?recurso=comunas', recurso: 'comunas' },
   { clave: 'barrios', titulo: 'Barrios', descripcion: 'Catálogo de ubicación', icono: '🏘️', ruta: '/gestion?recurso=barrios', recurso: 'barrios' },
   { clave: 'notificacion', titulo: 'Enviar notificación', descripcion: 'Aviso interno real por usuario', icono: '🔔', ruta: '/crear-notificacion' },
+  { clave: 'perfil', titulo: 'Mi perfil', descripcion: 'Datos de tu cuenta y contraseña', icono: '👤', ruta: '/mi-perfil' },
 ];
 
 function mensajeError(error: unknown): string {
@@ -50,7 +51,7 @@ function mensajeError(error: unknown): string {
 }
 
 export default function PanelGestionScreen() {
-  const { usuario } = useSesion();
+  const { usuario, cerrarSesion } = useSesion();
   const rolId = Number(usuario?.rolId ?? usuario?.rol?.id);
   const modulos = useMemo(
     () => (rolId === ROLES.ADMINISTRADOR ? MODULOS_ADMIN : ([] as Modulo[])),
@@ -94,27 +95,8 @@ export default function PanelGestionScreen() {
     void Promise.resolve().then(cargar);
   }, [cargar]);
 
-  if (!esRolValido(rolId) || rolId !== ROLES.ADMINISTRADOR) {
-    return (
-      <>
-        <Stack.Screen options={{ headerShown: false }} />
-        <View style={[styles.container, styles.centro]}>
-          <Text style={styles.titulo}>Acceso restringido</Text>
-          <Text style={styles.descripcion}>
-            Este panel sólo está disponible para el rol Administrador.
-          </Text>
-          <Pressable style={styles.boton} onPress={() => volverSeguro()}>
-            <Text style={styles.textoBoton}>Volver</Text>
-          </Pressable>
-        </View>
-      </>
-    );
-  }
-
   return (
     <>
-      <Stack.Screen options={{ headerShown: false }} />
-
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.contenido}
@@ -128,16 +110,7 @@ export default function PanelGestionScreen() {
             colors={['#087A35']}
           />
         }>
-        <Pressable style={styles.volver} onPress={() => volverSeguro()}>
-          <Text style={styles.volverTexto}>← Volver</Text>
-        </Pressable>
-
-        <Text style={styles.marca}>RUTA GO</Text>
-        <Text style={styles.titulo}>Panel de gestión</Text>
-        <Text style={styles.rol}>{nombreRol(rolId)}</Text>
-        <Text style={styles.descripcion}>
-          Los conteos se consultan a los endpoints reales del backend.
-        </Text>
+        <EncabezadoPestana titulo="Panel de gestión" subtitulo={nombreRol(rolId)} />
 
         {cargando ? (
           <View style={styles.cargando}>
@@ -149,10 +122,9 @@ export default function PanelGestionScreen() {
             {modulos.map((modulo) => (
               <Pressable
                 key={modulo.clave}
+                testID={`modulo-${modulo.clave}`}
                 style={styles.tarjeta}
-                onPress={() =>
-                  router.push(modulo.ruta as Parameters<typeof router.push>[0])
-                }>
+                onPress={() => router.push(modulo.ruta)}>
                 <Text style={styles.icono}>{modulo.icono}</Text>
                 <Text style={styles.tarjetaTitulo}>{modulo.titulo}</Text>
                 <Text style={styles.tarjetaDescripcion}>{modulo.descripcion}</Text>
@@ -166,6 +138,14 @@ export default function PanelGestionScreen() {
             ))}
           </View>
         )}
+
+        <Pressable
+          testID="boton-cerrar-sesion"
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.cerrarSesion, pressed && styles.presionado]}
+          onPress={() => void cerrarSesion()}>
+          <Text style={styles.cerrarSesionTexto}>Cerrar sesión</Text>
+        </Pressable>
       </ScrollView>
     </>
   );
@@ -173,14 +153,7 @@ export default function PanelGestionScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
-  contenido: { padding: 24, paddingTop: 65, paddingBottom: 40 },
-  centro: { justifyContent: 'center', padding: 30 },
-  volver: { marginBottom: 22 },
-  volverTexto: { color: '#087A35', fontSize: 15, fontWeight: '700' },
-  marca: { color: '#087A35', fontSize: 22, fontWeight: '900', letterSpacing: 4 },
-  titulo: { color: '#202936', fontSize: 27, fontWeight: '800', marginTop: 16 },
-  rol: { color: '#687385', fontSize: 14, fontWeight: '700', marginTop: 8 },
-  descripcion: { color: '#687385', fontSize: 14, marginTop: 8, lineHeight: 20 },
+  contenido: { padding: 24, paddingTop: 52, paddingBottom: 40 },
   cargando: { alignItems: 'center', padding: 45 },
   ayuda: { color: '#687385', marginTop: 12 },
   rejilla: { marginTop: 26 },
@@ -195,12 +168,14 @@ const styles = StyleSheet.create({
   tarjetaTitulo: { color: '#202936', fontSize: 17, fontWeight: '800' },
   tarjetaDescripcion: { color: '#687385', fontSize: 13, marginTop: 5, lineHeight: 19 },
   conteo: { color: '#087A35', fontSize: 13, fontWeight: '700', marginTop: 9 },
-  boton: {
-    backgroundColor: '#087A35',
-    borderRadius: 10,
-    paddingVertical: 13,
+  cerrarSesion: {
+    marginTop: Espacios.lg,
+    paddingVertical: Espacios.md,
+    borderRadius: Radios.medio,
+    borderWidth: 1,
+    borderColor: Colores.error,
     alignItems: 'center',
-    marginTop: 22,
   },
-  textoBoton: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  cerrarSesionTexto: { color: Colores.error, fontSize: Tipografia.boton, fontWeight: '700' },
+  presionado: { opacity: 0.8 },
 });

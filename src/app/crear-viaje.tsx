@@ -113,7 +113,7 @@ export default function CrearViajeScreen() {
         {
           text: 'Ver mis solicitudes',
           onPress: () =>
-            router.replace('/mis-solicitudes' as Parameters<typeof router.push>[0]),
+            router.replace('/pasajero/viajes'),
         },
       ]);
     } catch (error) {

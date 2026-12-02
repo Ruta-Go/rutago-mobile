@@ -42,7 +42,7 @@ import { Alert } from 'react-native';
 import * as Location from 'expo-location';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
-import ReportarUbicacionScreen from '@/app/reportar-ubicacion';
+import ReportarUbicacionScreen from '@/app/conductor/mapa';
 import { api } from '@/services/api';
 import { mutarConCola } from '@/services/colaOffline';
 
