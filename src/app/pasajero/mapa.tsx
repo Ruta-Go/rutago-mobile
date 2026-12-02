@@ -16,7 +16,7 @@ import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 import { useRealtime, type EventoTiempoReal } from '@/hooks/useRealtime';
-import { api, extraerLista } from '@/services/api';
+import { listarMisViajes } from '@/services/viajes';
 import type { Viaje } from '@/types/rutago';
 import { textoDeError } from '@/utils/mensajes';
 import { ESTADO_VIAJE, idEstado, tituloRuta } from '@/utils/viajes';
@@ -67,8 +67,7 @@ export default function MapaPasajero() {
 
   const consultarViajes = useCallback(async () => {
     try {
-      const respuesta = await api.get<unknown>('/viajes/me/mis-viajes');
-      const activos = extraerLista<Viaje>(respuesta.data).filter((viaje) => {
+      const activos = (await listarMisViajes()).filter((viaje) => {
         const id = idEstado(viaje);
         return id === ESTADO_VIAJE.ACEPTADO || id === ESTADO_VIAJE.EN_CURSO;
       });

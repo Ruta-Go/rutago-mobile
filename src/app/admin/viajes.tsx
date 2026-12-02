@@ -14,7 +14,7 @@ import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
 import { FiltroSegmentado, type OpcionFiltro } from '@/components/navegacion/FiltroSegmentado';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
-import { listarRecurso } from '@/services/recursos';
+import { listarViajesAdmin } from '@/services/viajes';
 import type { Viaje } from '@/types/rutago';
 import { textoDeError } from '@/utils/mensajes';
 import { ESTADO_VIAJE, fechaLegible, idEstado, nombreEstado, tituloRuta } from '@/utils/viajes';
@@ -49,8 +49,8 @@ export default function ViajesAdmin() {
 
   const cargar = useCallback(async () => {
     try {
-      const resultado = await listarRecurso('/viajes', { sortBy: 'createdAt', sortOrder: 'DESC' });
-      setViajes(resultado.items as unknown as Viaje[]);
+      const resultado = await listarViajesAdmin();
+      setViajes(resultado.viajes);
       setTotal(resultado.total);
       setError(null);
     } catch (err) {

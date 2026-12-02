@@ -9,7 +9,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { isAxiosError, type AxiosError } from 'axios';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
@@ -25,15 +24,7 @@ import {
   numero,
   type Registro,
 } from '@/services/recursos';
-
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`;
-  }
-  return 'No se pudo completar la operación.';
-}
+import { mensajeDeError } from '@/utils/mensajes';
 
 export default function ListaGestion({ recursoFijo }: { recursoFijo?: string }) {
   const params = useLocalSearchParams<{ recurso?: string }>();
@@ -62,8 +53,8 @@ export default function ListaGestion({ recursoFijo }: { recursoFijo?: string }) 
       setItems(respuesta.items);
       setTotal(respuesta.total);
     } catch (error) {
-      console.error(`Error al listar ${recurso}:`, mensajeError(error));
-      Alert.alert('Error', mensajeError(error));
+      console.error(`Error al listar ${recurso}:`, mensajeDeError(error));
+      Alert.alert('Error', mensajeDeError(error));
     } finally {
       setCargando(false);
       setRefrescando(false);
@@ -118,7 +109,7 @@ export default function ListaGestion({ recursoFijo }: { recursoFijo?: string }) 
       await cargar();
       Alert.alert('Listo', 'El registro se eliminó.');
     } catch (error) {
-      Alert.alert('Error', mensajeError(error));
+      Alert.alert('Error', mensajeDeError(error));
     } finally {
       setEliminando(null);
     }

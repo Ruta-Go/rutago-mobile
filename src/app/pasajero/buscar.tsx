@@ -10,33 +10,24 @@ import {
   View,
 } from 'react-native';
 import * as Location from 'expo-location';
-import { isAxiosError, type AxiosError } from 'axios';
 import { router } from 'expo-router';
 
 import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 
-import { api, extraerLista } from '@/services/api';
+import {
+  buscarRutasCercanas,
+  buscarRutasPorParadas,
+  listarBarrios,
+  type BarrioCatalogo,
+  type RutaEncontrada,
+} from '@/services/catalogos';
+import { mensajeDeError } from '@/utils/mensajes';
 
-/** Contrato real de /rutas/destino: horarios es un arreglo de horas (string). */
-type Ruta = {
-  id: number;
-  nombre?: string;
-  origen?: { nombre?: string };
-  destino?: { nombre?: string };
-  descripcion?: string;
-  distanciaKm?: number;
-  tiempoEstimadoMinutos?: number;
-  costo?: number | null;
-  horarios?: string[] | null;
-  distanciaMetros?: number;
-  paradas?: string[];
-};
+type Ruta = RutaEncontrada;
 
 const UNIVERSIDAD = 'Universidad del Pacífico';
-
-type BarrioCatalogo = { id: number; nombre: string; comuna?: { nombre?: string } };
 
 export default function BuscarViajesScreen() {
   const [origen, setOrigen] = useState(UNIVERSIDAD);
@@ -56,10 +47,8 @@ export default function BuscarViajesScreen() {
     let activo = true;
     const cargar = async () => {
       try {
-        const respuesta = await api.get<unknown>('/barrios', {
-          params: { paginaActual: 1, registrosPorPagina: 100 },
-        });
-        if (activo) setBarrios(extraerLista<BarrioCatalogo>(respuesta.data));
+        const lista = await listarBarrios();
+        if (activo) setBarrios(lista);
       } catch (error) {
         console.error('No se pudo cargar el catálogo de barrios:', error);
       }
@@ -85,31 +74,10 @@ export default function BuscarViajesScreen() {
       setBusquedaRealizada(false);
       setResultados([]);
 
-      const respuesta = await api.get<unknown>('/rutas/por-paradas', {
-        params: { origen: origen.trim(), destino: destino.trim() },
-      });
-
-      setResultados(extraerLista<Ruta>(respuesta.data));
+      setResultados(await buscarRutasPorParadas(origen.trim(), destino.trim()));
       setBusquedaRealizada(true);
     } catch (error) {
-      if (isAxiosError(error) && error.response?.status === 404) {
-        setResultados([]);
-        setBusquedaRealizada(true);
-        return;
-      }
-
-      const err = error as AxiosError<{ message?: string }>;
-      console.error(
-        'Error al buscar viajes:',
-        err.response?.status,
-        err.response?.data,
-      );
-
-      Alert.alert(
-        'Error de búsqueda',
-        err.response?.data?.message ??
-          `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`,
-      );
+      Alert.alert('Error de búsqueda', mensajeDeError(error));
     } finally {
       setCargando(false);
     }
@@ -155,24 +123,13 @@ export default function BuscarViajesScreen() {
       const latitud = posicion.coords.latitude;
       const longitud = posicion.coords.longitude;
 
-      const respuesta = await api.post<unknown>('/rutas/cercanas', {
-        latitud,
-        longitud,
-        radioMetros: 15000,
-        limite: 20,
-      });
-      const cuerpo = respuesta.data as { motor?: string };
-      setMotorGeo(cuerpo?.motor ?? null);
+      const { rutas, motor } = await buscarRutasCercanas(latitud, longitud);
+      setMotorGeo(motor);
       setUbicacion({ latitud, longitud });
-      setResultados(extraerLista<Ruta>(respuesta.data));
+      setResultados(rutas);
       setBusquedaRealizada(true);
     } catch (error) {
-      const err = error as AxiosError<{ message?: string }>;
-      Alert.alert(
-        'No se pudo buscar',
-        err.response?.data?.message ??
-          `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`,
-      );
+      Alert.alert('No se pudo buscar', mensajeDeError(error));
     } finally {
       setCargando(false);
     }

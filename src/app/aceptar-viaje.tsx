@@ -9,25 +9,16 @@ import {
   Text,
   View,
 } from 'react-native';
-import { isAxiosError, type AxiosError } from 'axios';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 
 import { volverSeguro } from '@/utils/navegacion';
 
 import { NOMBRES_ESTADO_VEHICULO } from '@/constants/estados';
-import { api } from '@/services/api';
+import { aceptarViaje, obtenerViaje } from '@/services/viajes';
 import { listarVehiculos } from '@/services/catalogos';
 import type { Vehiculo, Viaje } from '@/types/rutago';
 import { tituloRuta } from '@/utils/viajes';
-
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`;
-  }
-  return 'No se pudo aceptar el viaje.';
-}
+import { mensajeDeError } from '@/utils/mensajes';
 
 export default function AceptarViajeScreen() {
   const params = useLocalSearchParams<{ viajeId?: string }>();
@@ -46,19 +37,16 @@ export default function AceptarViajeScreen() {
       return;
     }
     try {
-      const [viajeRespuesta, lista] = await Promise.all([
-        api.get<unknown>(`/viajes/${viajeId}`),
+      const [datosViaje, lista] = await Promise.all([
+        obtenerViaje(viajeId),
         listarVehiculos(),
       ]);
-      const datosViaje = (viajeRespuesta.data as { data?: Viaje }).data as
-        | Viaje
-        | undefined;
-      setViaje(datosViaje ?? null);
+      setViaje(datosViaje);
       setVehiculos(lista);
       if (datosViaje?.vehiculo?.id) setVehiculoId(datosViaje.vehiculo.id);
     } catch (error) {
-      console.error('Error al preparar aceptación:', mensajeError(error));
-      Alert.alert('Error', mensajeError(error));
+      console.error('Error al preparar aceptación:', mensajeDeError(error, 'No se pudo aceptar el viaje.'));
+      Alert.alert('Error', mensajeDeError(error, 'No se pudo aceptar el viaje.'));
     } finally {
       setCargando(false);
       setRefrescando(false);
@@ -76,11 +64,8 @@ export default function AceptarViajeScreen() {
     }
     try {
       setGuardando(true);
-      const respuesta = await api.patch<{ message?: string }>(
-        `/viajes/${viajeId}/aceptar`,
-        { vehiculoId },
-      );
-      Alert.alert('Listo', respuesta.data?.message ?? 'Viaje aceptado.', [
+      const mensaje = await aceptarViaje(viajeId, vehiculoId);
+      Alert.alert('Listo', mensaje ?? 'Viaje aceptado.', [
         {
           text: 'Ver mis viajes',
           onPress: () =>
@@ -88,7 +73,7 @@ export default function AceptarViajeScreen() {
         },
       ]);
     } catch (error) {
-      Alert.alert('Error', mensajeError(error));
+      Alert.alert('Error', mensajeDeError(error, 'No se pudo aceptar el viaje.'));
     } finally {
       setGuardando(false);
     }

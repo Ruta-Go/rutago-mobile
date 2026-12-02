@@ -8,7 +8,6 @@ import {
   Text,
   View,
 } from 'react-native';
-import { isAxiosError, type AxiosError } from 'axios';
 import { router, type Href } from 'expo-router';
 
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
@@ -17,6 +16,7 @@ import { ROLES, nombreRol } from '@/constants/roles';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 import { useSesion } from '@/hooks/useSesion';
 import { listarRecurso } from '@/services/recursos';
+import { mensajeDeError } from '@/utils/mensajes';
 
 type Modulo = {
   clave: string;
@@ -40,15 +40,6 @@ const MODULOS_ADMIN: Modulo[] = [
   { clave: 'notificacion', titulo: 'Enviar notificación', descripcion: 'Aviso interno real por usuario', icono: '🔔', ruta: '/crear-notificacion' },
   { clave: 'perfil', titulo: 'Mi perfil', descripcion: 'Datos de tu cuenta y contraseña', icono: '👤', ruta: '/mi-perfil' },
 ];
-
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`;
-  }
-  return 'No se pudo consultar el panel.';
-}
 
 export default function PanelGestionScreen() {
   const { usuario, cerrarSesion } = useSesion();
@@ -82,7 +73,7 @@ export default function PanelGestionScreen() {
       } else {
         console.warn(
           `No se pudo contar ${conEndpoints[indice].clave}:`,
-          mensajeError(resultado.reason),
+          mensajeDeError(resultado.reason, 'No se pudo consultar el panel.'),
         );
       }
     });

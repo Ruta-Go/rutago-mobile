@@ -2,9 +2,42 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Notificaciones from 'expo-notifications';
 import { Platform } from 'react-native';
 
-import { api, extraerDatos } from '@/services/api';
+import { api, extraerDatos, extraerLista } from '@/services/api';
+import { mutarConCola, type ResultadoMutacion } from '@/services/colaOffline';
+import { obtenerConCache } from '@/services/offline';
+import type { Notificacion } from '@/types/rutago';
 
 let manejadorInstalado = false;
+
+export type DatosNuevaNotificacion = {
+  usuarioId: number;
+  tipo: string;
+  titulo: string;
+  mensaje: string;
+  viajeId?: number;
+};
+
+export async function listarNotificaciones(): Promise<Notificacion[]> {
+  const respuesta = await api.get<unknown>('/notificaciones');
+  return extraerLista<Notificacion>(respuesta.data);
+}
+
+export function listarNotificacionesConCache(
+  claveUsuario: string | number,
+): Promise<{ datos: Notificacion[]; offline: boolean }> {
+  return obtenerConCache<Notificacion[]>(`notificaciones-${claveUsuario}`, listarNotificaciones);
+}
+
+export function marcarNotificacionLeida(notificacionId: number): Promise<ResultadoMutacion<unknown>> {
+  return mutarConCola({ metodo: 'PATCH', url: `/notificaciones/${notificacionId}/leida` });
+}
+
+export async function crearNotificacion(
+  datos: DatosNuevaNotificacion,
+): Promise<{ titulo?: string }> {
+  const respuesta = await api.post<unknown>('/notificaciones', datos);
+  return extraerDatos<{ titulo?: string }>(respuesta.data);
+}
 
 export async function enviarTokenAlBackend(token: string): Promise<boolean> {
   if (Platform.OS === 'web' || !token) return false;

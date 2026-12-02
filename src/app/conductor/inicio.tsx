@@ -12,7 +12,7 @@ import { esRolValido, nombreRol } from '@/constants/roles';
 import { useRealtime } from '@/hooks/useRealtime';
 import { useResponsivo } from '@/hooks/useResponsivo';
 import { useSesion } from '@/hooks/useSesion';
-import { api, extraerLista } from '@/services/api';
+import { listarNotificaciones } from '@/services/notificaciones';
 
 type Opcion = {
   titulo: string;
@@ -59,8 +59,7 @@ export default function InicioConductor() {
   const cargarNoLeidas = useCallback(async () => {
     if (!rolValido) return;
     try {
-      const respuesta = await api.get<unknown>('/notificaciones');
-      const lista = extraerLista<{ leida?: boolean }>(respuesta.data);
+      const lista = await listarNotificaciones();
       setNoLeidas(lista.filter((item) => !item.leida).length);
     } catch {
       // Sin conexión no se muestra un número inventado.

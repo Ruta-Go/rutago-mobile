@@ -6,16 +6,8 @@ import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 import { useRealtime, type EventoTiempoReal } from '@/hooks/useRealtime';
-import { listarRecurso, numero, objeto, texto } from '@/services/recursos';
+import { listarFlota, type VehiculoFlota } from '@/services/vehiculos';
 import { textoDeError } from '@/utils/mensajes';
-
-type VehiculoFlota = {
-  id: number;
-  placa: string;
-  estado: string;
-  latitud: number | null;
-  longitud: number | null;
-};
 
 export default function MapaFlota() {
   const [vehiculos, setVehiculos] = useState<VehiculoFlota[]>([]);
@@ -25,18 +17,7 @@ export default function MapaFlota() {
 
   const cargar = useCallback(async () => {
     try {
-      const { items } = await listarRecurso('/vehiculos');
-      setVehiculos(
-        items
-          .map((registro) => ({
-            id: numero(registro, 'id') ?? 0,
-            placa: texto(registro, 'placa'),
-            estado: texto(objeto(registro, 'estado'), 'nombre'),
-            latitud: numero(registro, 'latitud'),
-            longitud: numero(registro, 'longitud'),
-          }))
-          .filter((vehiculo) => vehiculo.id > 0),
-      );
+      setVehiculos(await listarFlota());
       setError(null);
     } catch (err) {
       setError(textoDeError(err, 'No se pudo consultar la flota.'));

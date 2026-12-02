@@ -9,33 +9,25 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { isAxiosError, type AxiosError } from 'axios';
 import { router, Stack } from 'expo-router';
 
 import { volverSeguro } from '@/utils/navegacion';
 
 import { ROLES } from '@/constants/roles';
 import { useSesion } from '@/hooks/useSesion';
-import { api, extraerDatos } from '@/services/api';
-import { listarRecurso, opcionesRemotas } from '@/services/recursos';
+import { crearNotificacion } from '@/services/notificaciones';
+import { opcionesRemotas } from '@/services/recursos';
+import { listarUsuarios } from '@/services/usuarios';
 import {
   destinatariosDesdeUsuarios,
   filtrarDestinatarios,
   type Destinatario,
 } from '@/utils/destinatarios';
+import { mensajeDeError } from '@/utils/mensajes';
 
 type Opcion = { id: number; etiqueta: string };
 
 const TIPOS_NOTIFICACION = ['sistema', 'viaje', 'administracion'] as const;
-
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`;
-  }
-  return 'No se pudo crear la notificación.';
-}
 
 export default function CrearNotificacionScreen() {
   const { usuario } = useSesion();
@@ -54,14 +46,14 @@ export default function CrearNotificacionScreen() {
   const cargar = useCallback(async () => {
     try {
       const [listaUsuarios, listaViajes] = await Promise.all([
-        listarRecurso('/usuarios'),
+        listarUsuarios(),
         opcionesRemotas('/viajes', ['id']),
       ]);
-      setUsuarios(destinatariosDesdeUsuarios(listaUsuarios.items));
+      setUsuarios(destinatariosDesdeUsuarios(listaUsuarios));
       setViajes(listaViajes);
     } catch (error) {
-      console.error('Error al cargar destinatarios:', mensajeError(error));
-      Alert.alert('Error', mensajeError(error));
+      console.error('Error al cargar destinatarios:', mensajeDeError(error, 'No se pudo crear la notificación.'));
+      Alert.alert('Error', mensajeDeError(error, 'No se pudo crear la notificación.'));
     } finally {
       setCargando(false);
     }
@@ -107,15 +99,13 @@ export default function CrearNotificacionScreen() {
     }
     try {
       setGuardando(true);
-      const cuerpo: Record<string, string | number> = {
+      const creada = await crearNotificacion({
         usuarioId,
         tipo: tipo.trim(),
         titulo: titulo.trim(),
         mensaje: mensaje.trim(),
-      };
-      if (viajeId != null) cuerpo.viajeId = viajeId;
-      const respuesta = await api.post<unknown>('/notificaciones', cuerpo);
-      const creada = extraerDatos<{ titulo?: string }>(respuesta.data);
+        ...(viajeId != null ? { viajeId } : {}),
+      });
       Alert.alert('Listo', `Notificación enviada: ${creada?.titulo ?? titulo.trim()}`, [
         {
           text: 'Volver al panel',
@@ -124,7 +114,7 @@ export default function CrearNotificacionScreen() {
         },
       ]);
     } catch (error) {
-      Alert.alert('Error', mensajeError(error));
+      Alert.alert('Error', mensajeDeError(error, 'No se pudo crear la notificación.'));
     } finally {
       setGuardando(false);
     }

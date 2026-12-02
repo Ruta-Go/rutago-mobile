@@ -9,7 +9,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { isAxiosError, type AxiosError } from 'axios';
 
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
@@ -20,28 +19,23 @@ import {
 import { Input } from '@/components/ui';
 import { ROLES, nombreRol } from '@/constants/roles';
 import { useSesion } from '@/hooks/useSesion';
+import { guardarUsuarioSesion } from '@/services/api';
 import {
-  api,
-  extraerDatos,
-  guardarUsuarioSesion,
-} from '@/services/api';
+  actualizarDatosUsuario,
+  actualizarLicencia,
+  actualizarPerfilPasajero,
+  cambiarContrasena as cambiarContrasenaServicio,
+  cambiarEstadoConductor as cambiarEstadoConductorServicio,
+  obtenerPerfil,
+  obtenerPerfilConductor,
+} from '@/services/perfil';
 import type { Perfil } from '@/types/rutago';
 import {
   MENSAJE_PASSWORD,
   esCorreoValido,
   validarPassword,
 } from '@/utils/validacion';
-
-type DatosPasajero = NonNullable<Perfil['pasajero']>;
-
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`;
-  }
-  return 'No se pudo completar la operación.';
-}
+import { mensajeDeError } from '@/utils/mensajes';
 
 export default function PerfilUsuario() {
   const { usuario, refrescarSesion, cerrarSesion } = useSesion();
@@ -64,8 +58,7 @@ export default function PerfilUsuario() {
 
   const cargar = useCallback(async () => {
     try {
-      const respuesta = await api.get<unknown>('/usuarios/me/perfil');
-      const datos = extraerDatos<Perfil>(respuesta.data);
+      const datos = await obtenerPerfil();
       setPerfil(datos);
       setNombres(datos.nombres ?? '');
       setApellidos(datos.apellidos ?? '');
@@ -77,14 +70,13 @@ export default function PerfilUsuario() {
       setLicencia(datos.conductor?.licenciaConducir ?? '');
       setEstadoConductorId(datos.conductor?.estado?.id ?? null);
       if (rolId === ROLES.CONDUCTOR) {
-        const conductor = await api.get<unknown>('/conductores/me/perfil');
-        const datosConductor = extraerDatos<Perfil['conductor']>(conductor.data);
+        const datosConductor = await obtenerPerfilConductor();
         setLicencia(datosConductor?.licenciaConducir ?? '');
         setEstadoConductorId(datosConductor?.estado?.id ?? null);
       }
     } catch (error) {
-      console.error('Error al cargar perfil:', mensajeError(error));
-      Alert.alert('Error', mensajeError(error));
+      console.error('Error al cargar perfil:', mensajeDeError(error));
+      Alert.alert('Error', mensajeDeError(error));
     } finally {
       setCargando(false);
     }
@@ -107,18 +99,17 @@ export default function PerfilUsuario() {
 
     try {
       setGuardando(true);
-      const respuesta = await api.put<unknown>('/usuarios/me/perfil', {
+      const datos = await actualizarDatosUsuario({
         nombres: nombres.trim(),
         apellidos: apellidos.trim(),
         correo: correo.trim(),
       });
-      const datos = extraerDatos<Perfil>(respuesta.data);
       setPerfil(datos);
       await guardarUsuarioSesion(datos);
       await refrescarSesion();
       Alert.alert('Listo', 'Tus datos personales se actualizaron.');
     } catch (error) {
-      Alert.alert('Error', mensajeError(error));
+      Alert.alert('Error', mensajeDeError(error));
     } finally {
       setGuardando(false);
     }
@@ -131,14 +122,11 @@ export default function PerfilUsuario() {
     }
     try {
       setGuardando(true);
-      const respuesta = await api.put<unknown>('/conductores/me/perfil', {
-        licenciaConducir: licencia.trim(),
-      });
-      const datos = extraerDatos<Perfil['conductor']>(respuesta.data);
+      const datos = await actualizarLicencia(licencia.trim());
       setPerfil((anterior) => ({ ...anterior, conductor: datos }));
       Alert.alert('Listo', 'Tu licencia se actualizó.');
     } catch (error) {
-      Alert.alert('Error', mensajeError(error));
+      Alert.alert('Error', mensajeDeError(error));
     } finally {
       setGuardando(false);
     }
@@ -151,16 +139,12 @@ export default function PerfilUsuario() {
     }
     try {
       setGuardando(true);
-      const respuesta = await api.patch<unknown>(
-        `/conductores/${perfil.conductor.id}/estado`,
-        { estadoId },
-      );
-      const datos = extraerDatos<Perfil['conductor']>(respuesta.data);
+      const datos = await cambiarEstadoConductorServicio(perfil.conductor.id, estadoId);
       setEstadoConductorId(datos?.estado?.id ?? estadoId);
       setPerfil((anterior) => ({ ...anterior, conductor: datos }));
       Alert.alert('Listo', 'Tu estado se actualizó.');
     } catch (error) {
-      Alert.alert('Error', mensajeError(error));
+      Alert.alert('Error', mensajeDeError(error));
     } finally {
       setGuardando(false);
     }
@@ -184,18 +168,16 @@ export default function PerfilUsuario() {
 
     try {
       setGuardando(true);
-      const cuerpo: Record<string, string> = {
+      const datos = await actualizarPerfilPasajero({
         telefono: telefono.trim(),
         direccion: direccion.trim(),
-      };
-      if (numeroDocumento.trim()) cuerpo.numeroDocumento = numeroDocumento.trim();
-      if (fechaNacimiento) cuerpo.fechaNacimiento = fechaNacimiento;
-      const respuesta = await api.put<unknown>('/pasajeros/me/perfil', cuerpo);
-      const datos = extraerDatos<DatosPasajero>(respuesta.data);
+        ...(numeroDocumento.trim() ? { numeroDocumento: numeroDocumento.trim() } : {}),
+        ...(fechaNacimiento ? { fechaNacimiento } : {}),
+      });
       setPerfil((anterior) => ({ ...anterior, pasajero: datos }));
       Alert.alert('Listo', 'Tus datos de pasajero se actualizaron.');
     } catch (error) {
-      Alert.alert('Error', mensajeError(error));
+      Alert.alert('Error', mensajeDeError(error));
     } finally {
       setGuardando(false);
     }
@@ -222,19 +204,13 @@ export default function PerfilUsuario() {
 
     try {
       setGuardando(true);
-      const respuesta = await api.put<{ message?: string }>(
-        '/usuarios/me/contrasena',
-        {
-          contrasenaActual,
-          nuevaContrasena,
-        },
-      );
-      Alert.alert('Listo', respuesta.data?.message ?? 'Contraseña actualizada.');
+      const mensaje = await cambiarContrasenaServicio(contrasenaActual, nuevaContrasena);
+      Alert.alert('Listo', mensaje ?? 'Contraseña actualizada.');
       setContrasenaActual('');
       setNuevaContrasena('');
       setConfirmarContrasena('');
     } catch (error) {
-      Alert.alert('Error', mensajeError(error));
+      Alert.alert('Error', mensajeDeError(error));
     } finally {
       setGuardando(false);
     }

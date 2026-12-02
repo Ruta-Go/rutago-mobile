@@ -9,21 +9,12 @@ import {
   Text,
   View,
 } from 'react-native';
-import { isAxiosError, type AxiosError } from 'axios';
 import { router } from 'expo-router';
 
-import { api, extraerLista } from '@/services/api';
+import { listarDisponiblesConductor } from '@/services/viajes';
 import type { Viaje } from '@/types/rutago';
 import { fechaLegible, nombreEstado, tituloRuta } from '@/utils/viajes';
-
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`;
-  }
-  return 'No se pudo completar la operación.';
-}
+import { mensajeDeError } from '@/utils/mensajes';
 
 export default function SolicitudesConductor({ cabecera }: { cabecera?: ReactNode }) {
   const [solicitudes, setSolicitudes] = useState<Viaje[]>([]);
@@ -32,11 +23,10 @@ export default function SolicitudesConductor({ cabecera }: { cabecera?: ReactNod
 
   const cargar = useCallback(async () => {
     try {
-      const respuesta = await api.get<unknown>('/viajes/disponibles');
-      setSolicitudes(extraerLista<Viaje>(respuesta.data));
+      setSolicitudes(await listarDisponiblesConductor());
     } catch (error) {
-      console.error('Error al cargar solicitudes:', mensajeError(error));
-      Alert.alert('Error', mensajeError(error));
+      console.error('Error al cargar solicitudes:', mensajeDeError(error));
+      Alert.alert('Error', mensajeDeError(error));
     } finally {
       setCargando(false);
       setRefrescando(false);

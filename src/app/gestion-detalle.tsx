@@ -9,7 +9,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { isAxiosError, type AxiosError } from 'axios';
 import { Stack, useLocalSearchParams } from 'expo-router';
 
 import { volverSeguro } from '@/utils/navegacion';
@@ -17,7 +16,7 @@ import { volverSeguro } from '@/utils/navegacion';
 import { RECURSOS, recursoPermitido, type CampoForm } from '@/constants/gestion';
 import { ROLES } from '@/constants/roles';
 import { useSesion } from '@/hooks/useSesion';
-import { api } from '@/services/api';
+import { cambiarRolUsuario } from '@/services/usuarios';
 import {
   actualizarRecurso,
   crearRecurso,
@@ -28,6 +27,7 @@ import {
   type Registro,
 } from '@/services/recursos';
 import { esCorreoValido, validarPassword } from '@/utils/validacion';
+import { mensajeDeError } from '@/utils/mensajes';
 
 type Opcion = { id: number | string; etiqueta: string };
 
@@ -44,15 +44,6 @@ const RUTAS_VALOR: Record<string, string[]> = {
   vehiculoId: ['vehiculo'],
   conductorId: ['conductor', 'usuario'],
 };
-
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`;
-  }
-  return 'No se pudo guardar la información.';
-}
 
 function leerValor(registro: Registro, campo: CampoForm): string {
   const directo = registro[campo.nombre];
@@ -135,8 +126,8 @@ export default function GestionDetalleScreen() {
         setValores(iniciales);
       }
     } catch (error) {
-      console.error('Error al preparar formulario:', mensajeError(error));
-      Alert.alert('Error', mensajeError(error));
+      console.error('Error al preparar formulario:', mensajeDeError(error, 'No se pudo guardar la información.'));
+      Alert.alert('Error', mensajeDeError(error, 'No se pudo guardar la información.'));
     } finally {
       setCargando(false);
     }
@@ -266,7 +257,7 @@ export default function GestionDetalleScreen() {
         if (Object.keys(payloadBasico).length > 0) {
           await actualizarRecurso(config.endpoint, id as number, payloadBasico);
         }
-        await api.put(`/usuarios/${id}/rol`, { rolId: rolNuevo });
+        await cambiarRolUsuario(id as number, rolNuevo);
       } else if (editando) {
         await actualizarRecurso(config.endpoint, id as number, payload);
       } else {
@@ -280,7 +271,7 @@ export default function GestionDetalleScreen() {
         },
       ]);
     } catch (error) {
-      Alert.alert('Error', mensajeError(error));
+      Alert.alert('Error', mensajeDeError(error, 'No se pudo guardar la información.'));
     } finally {
       setGuardando(false);
     }

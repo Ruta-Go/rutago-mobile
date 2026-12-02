@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import * as Location from 'expo-location';
-import { isAxiosError, type AxiosError } from 'axios';
+import { isAxiosError } from 'axios';
 import { useLocalSearchParams } from 'expo-router';
 
 import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
@@ -21,8 +21,8 @@ import {
 } from '@/constants/estados';
 import { ROLES } from '@/constants/roles';
 import { useSesion } from '@/hooks/useSesion';
-import { api, extraerDatos, extraerLista } from '@/services/api';
-import { mutarConCola } from '@/services/colaOffline';
+import { obtenerUbicacionVehiculo, reportarUbicacionVehiculo } from '@/services/vehiculos';
+import { listarMisViajes } from '@/services/viajes';
 import {
   detenerGpsFondo,
   gpsFondoActivo,
@@ -30,6 +30,7 @@ import {
 } from '@/services/gpsFondo';
 import type { Viaje } from '@/types/rutago';
 import { idEstado, nombreEstado, tituloRuta } from '@/utils/viajes';
+import { mensajeDeError } from '@/utils/mensajes';
 
 type UltimoReporte = {
   latitud: number;
@@ -38,26 +39,9 @@ type UltimoReporte = {
   fecha: string;
 };
 
-type UbicacionBackend = {
-  latitud?: number | string | null;
-  longitud?: number | string | null;
-  velocidadActual?: number | string | null;
-  ultimaActualizacion?: string;
-  fecha?: string;
-};
-
 type SuscripcionGPS = Awaited<ReturnType<typeof Location.watchPositionAsync>>;
 
 const ESTADOS_RECHAZO = new Set([400, 401, 403, 404]);
-
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`;
-  }
-  return 'No se pudo reportar la ubicación.';
-}
 
 export default function ReportarUbicacionScreen() {
   const params = useLocalSearchParams<{ viajeId?: string }>();
@@ -89,8 +73,7 @@ export default function ReportarUbicacionScreen() {
 
   const cargar = useCallback(async () => {
     try {
-      const respuesta = await api.get<unknown>('/viajes/me/mis-viajes');
-      const activos = extraerLista<Viaje>(respuesta.data).filter((viaje) => {
+      const activos = (await listarMisViajes()).filter((viaje) => {
         const id = idEstado(viaje);
         return (
           (id === ESTADOS_VIAJE.ACEPTADO || id === ESTADOS_VIAJE.EN_CURSO) &&
@@ -103,8 +86,8 @@ export default function ReportarUbicacionScreen() {
         setViajeId(null);
       }
     } catch (error) {
-      console.error('Error al cargar viajes activos:', mensajeError(error));
-      Alert.alert('Error', mensajeError(error));
+      console.error('Error al cargar viajes activos:', mensajeDeError(error, 'No se pudo reportar la ubicación.'));
+      Alert.alert('Error', mensajeDeError(error, 'No se pudo reportar la ubicación.'));
     } finally {
       setCargando(false);
     }
@@ -143,10 +126,7 @@ export default function ReportarUbicacionScreen() {
 
     (async () => {
       try {
-        const respuesta = await api.get<unknown>(
-          `/vehiculos/${vehiculoId}/ubicacion`,
-        );
-        const dato = extraerDatos<UbicacionBackend>(respuesta.data);
+        const dato = await obtenerUbicacionVehiculo(vehiculoId);
         if (
           !activo ||
           dato.latitud == null ||
@@ -193,17 +173,11 @@ export default function ReportarUbicacionScreen() {
 
       try {
         setEnviando(true);
-        const cuerpo: Record<string, number> = {
+        const resultado = await reportarUbicacionVehiculo(viaje.vehiculo.id, {
           latitud,
           longitud,
           estadoId,
-        };
-        if (velocidadKmh != null) cuerpo.velocidadActual = velocidadKmh;
-
-        const resultado = await mutarConCola({
-          metodo: 'PUT',
-          url: `/vehiculos/${viaje.vehiculo.id}/ubicacion`,
-          cuerpo,
+          ...(velocidadKmh != null ? { velocidadActual: velocidadKmh } : {}),
         });
 
         if (!resultado.ok) throw resultado.error;
@@ -240,12 +214,12 @@ export default function ReportarUbicacionScreen() {
           detenerMonitoreo();
           Alert.alert(
             'Monitoreo detenido',
-            `${mensajeError(error)}\nDejamos de enviar tu ubicación para este viaje.`,
+            `${mensajeDeError(error, 'No se pudo reportar la ubicación.')}\nDejamos de enviar tu ubicación para este viaje.`,
           );
           return false;
         }
-        console.warn('Error al reportar ubicación:', mensajeError(error));
-        if (!monitoreandoRef.current) Alert.alert('Error', mensajeError(error));
+        console.warn('Error al reportar ubicación:', mensajeDeError(error, 'No se pudo reportar la ubicación.'));
+        if (!monitoreandoRef.current) Alert.alert('Error', mensajeDeError(error, 'No se pudo reportar la ubicación.'));
         return false;
       } finally {
         setEnviando(false);
@@ -280,7 +254,7 @@ export default function ReportarUbicacionScreen() {
       );
       if (ok) Alert.alert('Listo', 'Tu coordenada real fue reportada.');
     } catch (error) {
-      Alert.alert('Error', mensajeError(error));
+      Alert.alert('Error', mensajeDeError(error, 'No se pudo reportar la ubicación.'));
     }
   };
 
@@ -323,7 +297,7 @@ export default function ReportarUbicacionScreen() {
       Alert.alert('Monitoreo activo', 'Reportaremos tu coordenada cada 10 segundos.');
     } catch (error) {
       detenerMonitoreo();
-      Alert.alert('Error', mensajeError(error));
+      Alert.alert('Error', mensajeDeError(error, 'No se pudo reportar la ubicación.'));
     }
   };
 
@@ -365,7 +339,7 @@ export default function ReportarUbicacionScreen() {
         'Reportaremos tu coordenada aunque salgas de la pantalla.',
       );
     } catch (error) {
-      Alert.alert('Error', mensajeError(error));
+      Alert.alert('Error', mensajeDeError(error, 'No se pudo reportar la ubicación.'));
     }
   };
 

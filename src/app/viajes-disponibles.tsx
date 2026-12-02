@@ -1,4 +1,3 @@
-import { isAxiosError, type AxiosError } from "axios";
 import { router, Stack } from "expo-router";
 import { useCallback, useState } from "react";
 import {
@@ -15,25 +14,17 @@ import {
 import { volverSeguro } from "@/utils/navegacion";
 
 import { useUnirseViaje } from "@/hooks/useUnirseViaje";
-import { api, extraerLista } from "@/services/api";
+import { listarDisponiblesPasajero } from "@/services/viajes";
 import { useUnionesStore } from "@/store/unionesStore";
 import type { Viaje } from "@/types/rutago";
 import {
+  ESTADO_VIAJE,
   fechaLegible,
   idEstado,
   nombreEstado,
   tituloRuta,
 } from "@/utils/viajes";
-
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string; error?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (err.response?.data?.error) return err.response.data.error;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? "de conexión"}: ${err.message}`;
-  }
-  return "No se pudo completar la operación.";
-}
+import { mensajeDeError } from '@/utils/mensajes';
 
 export default function ViajesDisponiblesScreen() {
   const [viajes, setViajes] = useState<Viaje[]>([]);
@@ -47,14 +38,13 @@ export default function ViajesDisponiblesScreen() {
 
   const cargar = useCallback(async () => {
     try {
-      const respuesta = await api.get<unknown>("/viajes/disponibles-pasajero");
-      const lista = extraerLista<Viaje>(respuesta.data).filter(
-        (viaje) => idEstado(viaje) === 1,
+      const lista = (await listarDisponiblesPasajero()).filter(
+        (viaje) => idEstado(viaje) === ESTADO_VIAJE.BUSCANDO,
       );
       setViajes(lista);
     } catch (error) {
-      console.error("Error al cargar viajes disponibles:", mensajeError(error));
-      Alert.alert("Error", mensajeError(error));
+      console.error("Error al cargar viajes disponibles:", mensajeDeError(error));
+      Alert.alert("Error", mensajeDeError(error));
     } finally {
       setCargando(false);
       setRefrescando(false);

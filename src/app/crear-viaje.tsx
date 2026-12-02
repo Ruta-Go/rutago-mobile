@@ -9,23 +9,14 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { isAxiosError, type AxiosError } from 'axios';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 
 import { volverSeguro } from '@/utils/navegacion';
 
 import { etiquetaRuta, listarHorariosPorRuta, listarRutas } from '@/services/catalogos';
-import { api } from '@/services/api';
+import { crearViaje } from '@/services/viajes';
 import type { Horario, Ruta } from '@/types/rutago';
-
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`;
-  }
-  return 'No se pudo solicitar el viaje.';
-}
+import { mensajeDeError } from '@/utils/mensajes';
 
 export default function CrearViajeScreen() {
   const params = useLocalSearchParams<{ rutaId?: string }>();
@@ -51,8 +42,8 @@ export default function CrearViajeScreen() {
           setRutaId(null);
         }
       } catch (error) {
-        console.error('Error al cargar rutas:', mensajeError(error));
-        Alert.alert('Error', mensajeError(error));
+        console.error('Error al cargar rutas:', mensajeDeError(error, 'No se pudo solicitar el viaje.'));
+        Alert.alert('Error', mensajeDeError(error, 'No se pudo solicitar el viaje.'));
       } finally {
         if (activo) setCargando(false);
       }
@@ -80,8 +71,8 @@ export default function CrearViajeScreen() {
         const lista = await listarHorariosPorRuta(rutaId);
         if (activo) setHorarios(lista);
       } catch (error) {
-        console.error('Error al cargar horarios:', mensajeError(error));
-        Alert.alert('Error', mensajeError(error));
+        console.error('Error al cargar horarios:', mensajeDeError(error, 'No se pudo solicitar el viaje.'));
+        Alert.alert('Error', mensajeDeError(error, 'No se pudo solicitar el viaje.'));
       }
     };
     void cargar();
@@ -103,12 +94,12 @@ export default function CrearViajeScreen() {
 
     try {
       setGuardando(true);
-      const cuerpo: Record<string, number> = { rutaId, horarioId };
-      if (precioNumero !== undefined) cuerpo.precioEstimado = precioNumero;
-      const respuesta = await api.post('/viajes', cuerpo);
       const mensaje =
-        (respuesta.data as { message?: string } | undefined)?.message ??
-        'Tu solicitud fue registrada.';
+        (await crearViaje({
+          rutaId,
+          horarioId,
+          ...(precioNumero !== undefined ? { precioEstimado: precioNumero } : {}),
+        })) ?? 'Tu solicitud fue registrada.';
       Alert.alert('Solicitud enviada', mensaje, [
         {
           text: 'Ver mis solicitudes',
@@ -117,7 +108,7 @@ export default function CrearViajeScreen() {
         },
       ]);
     } catch (error) {
-      Alert.alert('Error', mensajeError(error));
+      Alert.alert('Error', mensajeDeError(error, 'No se pudo solicitar el viaje.'));
     } finally {
       setGuardando(false);
     }

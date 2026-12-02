@@ -9,7 +9,6 @@ import {
   Text,
   View,
 } from 'react-native';
-import { isAxiosError, type AxiosError } from 'axios';
 import { router } from 'expo-router';
 
 import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
@@ -17,8 +16,13 @@ import { ROLES } from '@/constants/roles';
 import { Colores } from '@/constants/tema';
 import { useRealtime, type EventoTiempoReal } from '@/hooks/useRealtime';
 import { useSesion } from '@/hooks/useSesion';
-import { api, extraerDatos, extraerLista } from '@/services/api';
-import { obtenerConCache } from '@/services/offline';
+import { obtenerUbicacionVehiculo } from '@/services/vehiculos';
+import {
+  bajarseDeViaje,
+  cambiarEstadoViaje,
+  listarMisViajesConCache,
+  type AccionViaje,
+} from '@/services/viajes';
 import type { Viaje } from '@/types/rutago';
 import {
   ESTADO_VIAJE,
@@ -27,6 +31,7 @@ import {
   nombreEstado,
   tituloRuta,
 } from '@/utils/viajes';
+import { mensajeDeError } from '@/utils/mensajes';
 
 function trazoDeRuta(geometria?: string | null): PuntoMapa[] {
   if (!geometria) return [];
@@ -58,15 +63,6 @@ function trazoDeRuta(geometria?: string | null): PuntoMapa[] {
   } catch {
     return [];
   }
-}
-
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`;
-  }
-  return 'No se pudo completar la operación.';
 }
 
 type UbicacionEnVivo = {
@@ -122,15 +118,13 @@ export default function ListaMisViajes({
         const vehiculoId = viaje.vehiculo?.id;
         if (!vehiculoId) return null;
         try {
-          const respuesta = await api.get<unknown>(
-            `/vehiculos/${vehiculoId}/ubicacion`,
-          );
+          const ubicacion = await obtenerUbicacionVehiculo(vehiculoId);
           return {
-            ...extraerDatos<UbicacionEnVivo>(respuesta.data),
+            ...(ubicacion as UbicacionEnVivo),
             origen: 'rest' as const,
           };
         } catch (error) {
-          console.warn(`[ubicación] viaje ${viaje.id}:`, mensajeError(error));
+          console.warn(`[ubicación] viaje ${viaje.id}:`, mensajeDeError(error));
           return null;
         }
       }),
@@ -145,12 +139,8 @@ export default function ListaMisViajes({
 
   const cargar = useCallback(async () => {
     try {
-      const { datos: lista, offline } = await obtenerConCache<Viaje[]>(
-        `mis-viajes-${usuario?.id ?? rolId}`,
-        async () => {
-          const respuesta = await api.get<unknown>('/viajes/me/mis-viajes');
-          return extraerLista<Viaje>(respuesta.data);
-        },
+      const { datos: lista, offline } = await listarMisViajesConCache(
+        usuario?.id ?? rolId,
       );
       setViajes(lista);
       if (offline) {
@@ -158,8 +148,8 @@ export default function ListaMisViajes({
       }
       await cargarUbicaciones(lista);
     } catch (error) {
-      console.error('Error al cargar mis viajes:', mensajeError(error));
-      Alert.alert('Error', mensajeError(error));
+      console.error('Error al cargar mis viajes:', mensajeDeError(error));
+      Alert.alert('Error', mensajeDeError(error));
     } finally {
       setCargando(false);
       setRefrescando(false);
@@ -201,7 +191,7 @@ export default function ListaMisViajes({
 
   const ejecutarAccion = (
     viaje: Viaje,
-    endpoint: 'cancelar' | 'iniciar' | 'finalizar',
+    endpoint: AccionViaje,
     titulo: string,
     pregunta: string,
   ) => {
@@ -214,14 +204,11 @@ export default function ListaMisViajes({
           const clave = `${viaje.id}-${endpoint}`;
           setAccionEnCurso(clave);
           try {
-            const respuesta = await api.patch<unknown>(
-              `/viajes/${viaje.id}/${endpoint}`,
-            );
-            const cuerpo = respuesta.data as { message?: string };
-            Alert.alert('Listo', cuerpo?.message ?? 'Viaje actualizado.');
+            const mensaje = await cambiarEstadoViaje(viaje.id, endpoint);
+            Alert.alert('Listo', mensaje ?? 'Viaje actualizado.');
             await cargar();
           } catch (error) {
-            Alert.alert('Error', mensajeError(error));
+            Alert.alert('Error', mensajeDeError(error));
           } finally {
             setAccionEnCurso(null);
           }
@@ -239,12 +226,11 @@ export default function ListaMisViajes({
           if (accionEnCurso) return;
           setAccionEnCurso(`${viaje.id}-bajarse`);
           try {
-            const respuesta = await api.delete<unknown>(`/viajes/${viaje.id}/bajarse`);
-            const cuerpo = respuesta.data as { message?: string };
-            Alert.alert('Listo', cuerpo?.message ?? 'Saliste del viaje.');
+            const mensaje = await bajarseDeViaje(viaje.id);
+            Alert.alert('Listo', mensaje ?? 'Saliste del viaje.');
             await cargar();
           } catch (error) {
-            Alert.alert('Error', mensajeError(error));
+            Alert.alert('Error', mensajeDeError(error));
           } finally {
             setAccionEnCurso(null);
           }

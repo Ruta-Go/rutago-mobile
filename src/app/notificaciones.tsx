@@ -9,29 +9,21 @@ import {
   Text,
   View,
 } from 'react-native';
-import { isAxiosError, type AxiosError } from 'axios';
 import { router, Stack } from 'expo-router';
 
 import { useRealtime } from '@/hooks/useRealtime';
 import { useSesion } from '@/hooks/useSesion';
-import { api, extraerLista } from '@/services/api';
-import { mutarConCola } from '@/services/colaOffline';
-import { obtenerConCache } from '@/services/offline';
+import {
+  listarNotificacionesConCache,
+  marcarNotificacionLeida,
+} from '@/services/notificaciones';
 import type { Notificacion } from '@/types/rutago';
 import {
   colorDeNotificacion,
   tiempoRelativo,
   viajeDeNotificacion,
 } from '@/utils/notificaciones';
-
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`;
-  }
-  return 'No se pudo completar la operación.';
-}
+import { mensajeDeError } from '@/utils/mensajes';
 
 export default function NotificacionesScreen() {
   const { usuario } = useSesion();
@@ -42,17 +34,11 @@ export default function NotificacionesScreen() {
 
   const cargar = useCallback(async () => {
     try {
-      const { datos } = await obtenerConCache<Notificacion[]>(
-        `notificaciones-${usuario?.id ?? 'anon'}`,
-        async () => {
-          const respuesta = await api.get<unknown>('/notificaciones');
-          return extraerLista<Notificacion>(respuesta.data);
-        },
-      );
+      const { datos } = await listarNotificacionesConCache(usuario?.id ?? 'anon');
       setNotificaciones(datos);
     } catch (error) {
-      console.error('Error al cargar notificaciones:', mensajeError(error));
-      Alert.alert('Error', mensajeError(error));
+      console.error('Error al cargar notificaciones:', mensajeDeError(error));
+      Alert.alert('Error', mensajeDeError(error));
     } finally {
       setCargando(false);
       setRefrescando(false);
@@ -76,10 +62,7 @@ export default function NotificacionesScreen() {
     setNotificaciones((actuales) =>
       actuales.map((n) => (n.id === notificacion.id ? { ...n, leida: true } : n)),
     );
-    const resultado = await mutarConCola({
-      metodo: 'PATCH',
-      url: `/notificaciones/${notificacion.id}/leida`,
-    });
+    const resultado = await marcarNotificacionLeida(notificacion.id);
     if (!resultado.ok) {
       setNotificaciones((actuales) =>
         actuales.map((n) => (n.id === notificacion.id ? { ...n, leida: false } : n)),

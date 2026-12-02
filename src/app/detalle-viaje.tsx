@@ -9,27 +9,18 @@ import {
   Text,
   View,
 } from 'react-native';
-import { isAxiosError, type AxiosError } from 'axios';
 import { Stack, useLocalSearchParams } from 'expo-router';
 
 import { ROLES } from '@/constants/roles';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 import { useSesion } from '@/hooks/useSesion';
 import { useUnirseViaje } from '@/hooks/useUnirseViaje';
-import { api, extraerDatos } from '@/services/api';
+import { cambiarEstadoViaje, obtenerViaje } from '@/services/viajes';
 import { useUnionesStore } from '@/store/unionesStore';
 import type { UsuarioResumen, Viaje } from '@/types/rutago';
 import { volverSeguro } from '@/utils/navegacion';
 import { ESTADO_VIAJE, etiquetaEstado, idEstado } from '@/utils/viajes';
-
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`;
-  }
-  return 'No se pudo completar la operación.';
-}
+import { mensajeDeError } from '@/utils/mensajes';
 
 function nombrePersona(persona?: UsuarioResumen): string | null {
   const nombre = [persona?.nombres, persona?.apellidos].filter(Boolean).join(' ');
@@ -84,11 +75,10 @@ export default function DetalleViajeScreen() {
       return;
     }
     try {
-      const respuesta = await api.get<unknown>(`/viajes/${viajeId}`);
-      setViaje(extraerDatos<Viaje>(respuesta.data) ?? null);
+      setViaje(await obtenerViaje(viajeId));
       setError(null);
     } catch (err) {
-      setError(mensajeError(err));
+      setError(mensajeDeError(err));
     } finally {
       setCargando(false);
       setRefrescando(false);
@@ -117,12 +107,11 @@ export default function DetalleViajeScreen() {
         onPress: async () => {
           setCancelando(true);
           try {
-            const respuesta = await api.patch<unknown>(`/viajes/${viaje.id}/cancelar`);
-            const cuerpo = respuesta.data as { message?: string };
-            Alert.alert('Listo', cuerpo?.message ?? 'Viaje cancelado.');
+            const mensaje = await cambiarEstadoViaje(viaje.id, 'cancelar');
+            Alert.alert('Listo', mensaje ?? 'Viaje cancelado.');
             await cargar();
           } catch (err) {
-            Alert.alert('Error', mensajeError(err));
+            Alert.alert('Error', mensajeDeError(err));
           } finally {
             setCancelando(false);
           }
