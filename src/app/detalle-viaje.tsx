@@ -1,4 +1,3 @@
-import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -13,9 +12,10 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 
 import { ROLES } from '@/constants/roles';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
+import { useAccionesViaje } from '@/hooks/useAccionesViaje';
 import { useSesion } from '@/hooks/useSesion';
 import { useUnirseViaje } from '@/hooks/useUnirseViaje';
-import { cambiarEstadoViaje, obtenerViaje } from '@/services/viajes';
+import { useDetalleViaje } from '@/hooks/useViajes';
 import { useUnionesStore } from '@/store/unionesStore';
 import type { UsuarioResumen, Viaje } from '@/types/rutago';
 import { volverSeguro } from '@/utils/navegacion';
@@ -62,32 +62,16 @@ export default function DetalleViajeScreen() {
   const { usuario } = useSesion();
   const rolId = Number(usuario?.rolId ?? usuario?.rol?.id);
 
-  const [viaje, setViaje] = useState<Viaje | null>(null);
-  const [cargando, setCargando] = useState(true);
-  const [refrescando, setRefrescando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [cancelando, setCancelando] = useState(false);
-
-  const cargar = useCallback(async () => {
-    if (!Number.isInteger(viajeId) || viajeId <= 0) {
-      setError('No se indicó un viaje válido.');
-      setCargando(false);
-      return;
-    }
-    try {
-      setViaje(await obtenerViaje(viajeId));
-      setError(null);
-    } catch (err) {
-      setError(mensajeDeError(err));
-    } finally {
-      setCargando(false);
-      setRefrescando(false);
-    }
-  }, [viajeId]);
-
-  useEffect(() => {
-    void Promise.resolve().then(cargar);
-  }, [cargar]);
+  const consulta = useDetalleViaje(viajeId);
+  const { viaje, cargando, refrescando, refrescar } = consulta;
+  const idValido = Number.isInteger(viajeId) && viajeId > 0;
+  const error = !idValido
+    ? 'No se indicó un viaje válido.'
+    : consulta.error
+      ? mensajeDeError(consulta.error)
+      : null;
+  const { cambiarEstado } = useAccionesViaje();
+  const cancelando = cambiarEstado.isPending;
 
   const estado = viaje ? idEstado(viaje) : null;
   const puedeCancelar =
@@ -105,15 +89,14 @@ export default function DetalleViajeScreen() {
         text: 'Cancelar viaje',
         style: 'destructive',
         onPress: async () => {
-          setCancelando(true);
           try {
-            const mensaje = await cambiarEstadoViaje(viaje.id, 'cancelar');
+            const mensaje = await cambiarEstado.mutateAsync({
+              viajeId: viaje.id,
+              accion: 'cancelar',
+            });
             Alert.alert('Listo', mensaje ?? 'Viaje cancelado.');
-            await cargar();
           } catch (err) {
             Alert.alert('Error', mensajeDeError(err));
-          } finally {
-            setCancelando(false);
           }
         },
       },
@@ -130,11 +113,10 @@ export default function DetalleViajeScreen() {
         resultado.offline ? 'Guardado sin conexión' : 'Listo',
         resultado.mensaje,
       );
-      if (!resultado.offline) void cargar();
     },
     onFallo: (mensaje) => {
       Alert.alert('No se pudo unir al viaje', mensaje);
-      void cargar();
+      void refrescar();
     },
   });
 
@@ -182,10 +164,7 @@ export default function DetalleViajeScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refrescando}
-            onRefresh={() => {
-              setRefrescando(true);
-              void cargar();
-            }}
+            onRefresh={() => void refrescar()}
             colors={['#087A35']}
           />
         }>

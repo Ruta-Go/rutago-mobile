@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -18,18 +18,9 @@ import {
 } from '@/constants/estados';
 import { Input } from '@/components/ui';
 import { ROLES, nombreRol } from '@/constants/roles';
+import { usePerfil } from '@/hooks/usePerfil';
 import { useSesion } from '@/hooks/useSesion';
 import { guardarUsuarioSesion } from '@/services/api';
-import {
-  actualizarDatosUsuario,
-  actualizarLicencia,
-  actualizarPerfilPasajero,
-  cambiarContrasena as cambiarContrasenaServicio,
-  cambiarEstadoConductor as cambiarEstadoConductorServicio,
-  obtenerPerfil,
-  obtenerPerfilConductor,
-} from '@/services/perfil';
-import type { Perfil } from '@/types/rutago';
 import {
   MENSAJE_PASSWORD,
   esCorreoValido,
@@ -39,9 +30,16 @@ import { mensajeDeError } from '@/utils/mensajes';
 
 export default function PerfilUsuario() {
   const { usuario, refrescarSesion, cerrarSesion } = useSesion();
-  const [perfil, setPerfil] = useState<Perfil | null>(null);
-  const [cargando, setCargando] = useState(true);
-  const [guardando, setGuardando] = useState(false);
+  const datosPerfil = usePerfil();
+  const { perfil, cargando, error } = datosPerfil;
+  const guardando = [
+    datosPerfil.guardarDatos,
+    datosPerfil.guardarLicencia,
+    datosPerfil.guardarEstadoConductor,
+    datosPerfil.guardarDatosPasajero,
+    datosPerfil.guardarContrasena,
+  ].some((mutacion) => mutacion.isPending);
+  const [formularioListo, setFormularioListo] = useState(false);
   const [nombres, setNombres] = useState('');
   const [apellidos, setApellidos] = useState('');
   const [correo, setCorreo] = useState('');
@@ -56,35 +54,22 @@ export default function PerfilUsuario() {
   const [estadoConductorId, setEstadoConductorId] = useState<number | null>(null);
   const rolId = Number(usuario?.rolId ?? usuario?.rol?.id);
 
-  const cargar = useCallback(async () => {
-    try {
-      const datos = await obtenerPerfil();
-      setPerfil(datos);
-      setNombres(datos.nombres ?? '');
-      setApellidos(datos.apellidos ?? '');
-      setCorreo(datos.correo ?? '');
-      setTelefono(datos.pasajero?.telefono ?? '');
-      setDireccion(datos.pasajero?.direccion ?? '');
-      setNumeroDocumento(datos.pasajero?.numeroDocumento ?? '');
-      setFechaNacimiento(datos.pasajero?.fechaNacimiento ?? '');
-      setLicencia(datos.conductor?.licenciaConducir ?? '');
-      setEstadoConductorId(datos.conductor?.estado?.id ?? null);
-      if (rolId === ROLES.CONDUCTOR) {
-        const datosConductor = await obtenerPerfilConductor();
-        setLicencia(datosConductor?.licenciaConducir ?? '');
-        setEstadoConductorId(datosConductor?.estado?.id ?? null);
-      }
-    } catch (error) {
-      console.error('Error al cargar perfil:', mensajeDeError(error));
-      Alert.alert('Error', mensajeDeError(error));
-    } finally {
-      setCargando(false);
-    }
-  }, [rolId]);
+  if (perfil && !formularioListo) {
+    setFormularioListo(true);
+    setNombres(perfil.nombres ?? '');
+    setApellidos(perfil.apellidos ?? '');
+    setCorreo(perfil.correo ?? '');
+    setTelefono(perfil.pasajero?.telefono ?? '');
+    setDireccion(perfil.pasajero?.direccion ?? '');
+    setNumeroDocumento(perfil.pasajero?.numeroDocumento ?? '');
+    setFechaNacimiento(perfil.pasajero?.fechaNacimiento ?? '');
+    setLicencia(perfil.conductor?.licenciaConducir ?? '');
+    setEstadoConductorId(perfil.conductor?.estado?.id ?? null);
+  }
 
   useEffect(() => {
-    void Promise.resolve().then(cargar);
-  }, [cargar]);
+    if (error) Alert.alert('Error', mensajeDeError(error));
+  }, [error]);
 
   const guardar = async () => {
     if (guardando) return;
@@ -98,20 +83,16 @@ export default function PerfilUsuario() {
     }
 
     try {
-      setGuardando(true);
-      const datos = await actualizarDatosUsuario({
+      const datos = await datosPerfil.guardarDatos.mutateAsync({
         nombres: nombres.trim(),
         apellidos: apellidos.trim(),
         correo: correo.trim(),
       });
-      setPerfil(datos);
       await guardarUsuarioSesion(datos);
       await refrescarSesion();
       Alert.alert('Listo', 'Tus datos personales se actualizaron.');
     } catch (error) {
       Alert.alert('Error', mensajeDeError(error));
-    } finally {
-      setGuardando(false);
     }
   };
 
@@ -121,14 +102,10 @@ export default function PerfilUsuario() {
       return;
     }
     try {
-      setGuardando(true);
-      const datos = await actualizarLicencia(licencia.trim());
-      setPerfil((anterior) => ({ ...anterior, conductor: datos }));
+      await datosPerfil.guardarLicencia.mutateAsync(licencia.trim());
       Alert.alert('Listo', 'Tu licencia se actualizó.');
     } catch (error) {
       Alert.alert('Error', mensajeDeError(error));
-    } finally {
-      setGuardando(false);
     }
   };
 
@@ -138,15 +115,14 @@ export default function PerfilUsuario() {
       return;
     }
     try {
-      setGuardando(true);
-      const datos = await cambiarEstadoConductorServicio(perfil.conductor.id, estadoId);
+      const datos = await datosPerfil.guardarEstadoConductor.mutateAsync({
+        conductorId: perfil.conductor.id,
+        estadoId,
+      });
       setEstadoConductorId(datos?.estado?.id ?? estadoId);
-      setPerfil((anterior) => ({ ...anterior, conductor: datos }));
       Alert.alert('Listo', 'Tu estado se actualizó.');
     } catch (error) {
       Alert.alert('Error', mensajeDeError(error));
-    } finally {
-      setGuardando(false);
     }
   };
 
@@ -167,19 +143,15 @@ export default function PerfilUsuario() {
     }
 
     try {
-      setGuardando(true);
-      const datos = await actualizarPerfilPasajero({
+      await datosPerfil.guardarDatosPasajero.mutateAsync({
         telefono: telefono.trim(),
         direccion: direccion.trim(),
         ...(numeroDocumento.trim() ? { numeroDocumento: numeroDocumento.trim() } : {}),
         ...(fechaNacimiento ? { fechaNacimiento } : {}),
       });
-      setPerfil((anterior) => ({ ...anterior, pasajero: datos }));
       Alert.alert('Listo', 'Tus datos de pasajero se actualizaron.');
     } catch (error) {
       Alert.alert('Error', mensajeDeError(error));
-    } finally {
-      setGuardando(false);
     }
   };
 
@@ -203,16 +175,16 @@ export default function PerfilUsuario() {
     }
 
     try {
-      setGuardando(true);
-      const mensaje = await cambiarContrasenaServicio(contrasenaActual, nuevaContrasena);
+      const mensaje = await datosPerfil.guardarContrasena.mutateAsync({
+        actual: contrasenaActual,
+        nueva: nuevaContrasena,
+      });
       Alert.alert('Listo', mensaje ?? 'Contraseña actualizada.');
       setContrasenaActual('');
       setNuevaContrasena('');
       setConfirmarContrasena('');
     } catch (error) {
       Alert.alert('Error', mensajeDeError(error));
-    } finally {
-      setGuardando(false);
     }
   };
 

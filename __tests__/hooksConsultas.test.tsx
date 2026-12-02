@@ -1,0 +1,168 @@
+/// <reference types="jest" />
+jest.mock('@/hooks/useSesion', () => {
+  const sesion = { usuario: { id: 7, rolId: 3 } as { id: number; rolId: number } };
+  return { useSesion: () => ({ usuario: sesion.usuario }), __sesion: sesion };
+});
+
+jest.mock('@/services/viajes', () => ({
+  listarMisViajesConCache: jest.fn(),
+  cambiarEstadoViaje: jest.fn(),
+  bajarseDeViaje: jest.fn(),
+  aceptarViaje: jest.fn(),
+  crearViaje: jest.fn(),
+  listarDisponiblesConductor: jest.fn(),
+  listarDisponiblesPasajero: jest.fn(),
+  listarViajesAdmin: jest.fn(),
+  obtenerViaje: jest.fn(),
+}));
+
+jest.mock('@/services/notificaciones', () => ({
+  listarNotificacionesConCache: jest.fn(),
+  marcarNotificacionLeida: jest.fn(),
+}));
+
+jest.mock('@/services/perfil', () => ({
+  obtenerPerfil: jest.fn(),
+  obtenerPerfilConductor: jest.fn(),
+  actualizarDatosUsuario: jest.fn(),
+  actualizarLicencia: jest.fn(),
+  actualizarPerfilPasajero: jest.fn(),
+  cambiarContrasena: jest.fn(),
+  cambiarEstadoConductor: jest.fn(),
+}));
+
+import type { ReactNode } from 'react';
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
+
+import { useAccionesViaje } from '@/hooks/useAccionesViaje';
+import { useNotificaciones } from '@/hooks/useNotificaciones';
+import { usePerfil } from '@/hooks/usePerfil';
+import * as moduloSesion from '@/hooks/useSesion';
+import { useMisViajes } from '@/hooks/useViajes';
+import { crearClienteConsultas } from '@/services/consultas';
+import * as notificaciones from '@/services/notificaciones';
+import * as perfil from '@/services/perfil';
+import * as viajes from '@/services/viajes';
+
+const sesion = (moduloSesion as unknown as { __sesion: { usuario: { id: number; rolId: number } } })
+  .__sesion;
+const mock = (fn: unknown) => fn as jest.Mock;
+
+let cliente: QueryClient;
+function Proveedor({ children }: { children: ReactNode }) {
+  return <QueryClientProvider client={cliente}>{children}</QueryClientProvider>;
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  cliente = crearClienteConsultas(Infinity);
+  sesion.usuario = { id: 7, rolId: 3 };
+});
+
+describe('useMisViajes y useAccionesViaje', () => {
+  it('carga los viajes del usuario y los recarga tras una acción', async () => {
+    mock(viajes.listarMisViajesConCache).mockResolvedValue({
+      datos: [{ id: 1, estado: { id: 2 } }],
+      offline: false,
+    });
+    mock(viajes.cambiarEstadoViaje).mockResolvedValue('Viaje iniciado.');
+
+    const { result } = await renderHook(
+      () => ({ lista: useMisViajes(), acciones: useAccionesViaje() }),
+      { wrapper: Proveedor },
+    );
+
+    await waitFor(() => expect(result.current.lista.viajes).toHaveLength(1));
+    expect(viajes.listarMisViajesConCache).toHaveBeenCalledWith(7);
+
+    await act(async () => {
+      await result.current.acciones.cambiarEstado.mutateAsync({ viajeId: 1, accion: 'iniciar' });
+    });
+
+    expect(viajes.cambiarEstadoViaje).toHaveBeenCalledWith(1, 'iniciar');
+    await waitFor(() => expect(viajes.listarMisViajesConCache).toHaveBeenCalledTimes(2));
+  });
+
+  it('indica cuando los viajes vienen de la caché sin conexión', async () => {
+    mock(viajes.listarMisViajesConCache).mockResolvedValue({ datos: [], offline: true });
+
+    const { result } = await renderHook(() => useMisViajes(), { wrapper: Proveedor });
+
+    await waitFor(() => expect(result.current.cargando).toBe(false));
+    expect(result.current.offline).toBe(true);
+  });
+});
+
+describe('useNotificaciones', () => {
+  it('marca como leída al instante y revierte si el backend falla', async () => {
+    mock(notificaciones.listarNotificacionesConCache).mockResolvedValue({
+      datos: [{ id: 5, leida: false }],
+      offline: false,
+    });
+    let responder: (valor: unknown) => void = () => undefined;
+    mock(notificaciones.marcarNotificacionLeida).mockReturnValue(
+      new Promise((resolver) => {
+        responder = resolver;
+      }),
+    );
+
+    const { result } = await renderHook(() => useNotificaciones(), { wrapper: Proveedor });
+    await waitFor(() => expect(result.current.noLeidas).toBe(1));
+
+    await act(async () => {
+      result.current.marcarLeida.mutate({ id: 5, leida: false } as never);
+    });
+    await waitFor(() => expect(result.current.noLeidas).toBe(0));
+
+    await act(async () => {
+      responder({ ok: false, offline: false, error: new Error('falló') });
+    });
+    await waitFor(() => expect(result.current.noLeidas).toBe(1));
+  });
+});
+
+describe('usePerfil', () => {
+  it('combina el perfil del conductor con su licencia y estado actuales', async () => {
+    sesion.usuario = { id: 9, rolId: 2 };
+    mock(perfil.obtenerPerfil).mockResolvedValue({
+      nombres: 'Carlos',
+      conductor: { id: 3, licenciaConducir: 'VIEJA' },
+    });
+    mock(perfil.obtenerPerfilConductor).mockResolvedValue({
+      id: 3,
+      licenciaConducir: 'C2-123',
+      estado: { id: 1 },
+    });
+
+    const { result } = await renderHook(() => usePerfil(), { wrapper: Proveedor });
+
+    await waitFor(() => expect(result.current.perfil?.conductor?.licenciaConducir).toBe('C2-123'));
+    expect(result.current.perfil?.nombres).toBe('Carlos');
+  });
+
+  it('no consulta el perfil de conductor para un pasajero', async () => {
+    mock(perfil.obtenerPerfil).mockResolvedValue({ nombres: 'Ana' });
+
+    const { result } = await renderHook(() => usePerfil(), { wrapper: Proveedor });
+
+    await waitFor(() => expect(result.current.perfil?.nombres).toBe('Ana'));
+    expect(perfil.obtenerPerfilConductor).not.toHaveBeenCalled();
+  });
+
+  it('actualiza la caché del perfil al guardar la licencia', async () => {
+    sesion.usuario = { id: 9, rolId: 2 };
+    mock(perfil.obtenerPerfil).mockResolvedValue({ conductor: { id: 3 } });
+    mock(perfil.obtenerPerfilConductor).mockResolvedValue({ id: 3, licenciaConducir: 'A1' });
+    mock(perfil.actualizarLicencia).mockResolvedValue({ id: 3, licenciaConducir: 'B2' });
+
+    const { result } = await renderHook(() => usePerfil(), { wrapper: Proveedor });
+    await waitFor(() => expect(result.current.perfil?.conductor?.licenciaConducir).toBe('A1'));
+
+    await act(async () => {
+      await result.current.guardarLicencia.mutateAsync('B2');
+    });
+
+    expect(result.current.perfil?.conductor?.licenciaConducir).toBe('B2');
+  });
+});

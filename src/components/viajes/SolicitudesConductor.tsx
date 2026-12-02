@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -11,31 +11,17 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 
-import { listarDisponiblesConductor } from '@/services/viajes';
+import { useSolicitudesConductor } from '@/hooks/useViajes';
 import type { Viaje } from '@/types/rutago';
 import { fechaLegible, nombreEstado, tituloRuta } from '@/utils/viajes';
 import { mensajeDeError } from '@/utils/mensajes';
 
 export default function SolicitudesConductor({ cabecera }: { cabecera?: ReactNode }) {
-  const [solicitudes, setSolicitudes] = useState<Viaje[]>([]);
-  const [cargando, setCargando] = useState(true);
-  const [refrescando, setRefrescando] = useState(false);
-
-  const cargar = useCallback(async () => {
-    try {
-      setSolicitudes(await listarDisponiblesConductor());
-    } catch (error) {
-      console.error('Error al cargar solicitudes:', mensajeDeError(error));
-      Alert.alert('Error', mensajeDeError(error));
-    } finally {
-      setCargando(false);
-      setRefrescando(false);
-    }
-  }, []);
+  const { solicitudes, cargando, refrescando, error, refrescar } = useSolicitudesConductor();
 
   useEffect(() => {
-    void Promise.resolve().then(cargar);
-  }, [cargar]);
+    if (error) Alert.alert('Error', mensajeDeError(error));
+  }, [error]);
 
   const aceptar = (viaje: Viaje) => {
     router.push({ pathname: '/aceptar-viaje', params: { viajeId: String(viaje.id) } });
@@ -48,10 +34,7 @@ export default function SolicitudesConductor({ cabecera }: { cabecera?: ReactNod
       refreshControl={
         <RefreshControl
           refreshing={refrescando}
-          onRefresh={() => {
-            setRefrescando(true);
-            void cargar();
-          }}
+          onRefresh={() => void refrescar()}
           colors={['#087A35']}
         />
       }>

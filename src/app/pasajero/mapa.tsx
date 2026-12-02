@@ -16,8 +16,7 @@ import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 import { useRealtime, type EventoTiempoReal } from '@/hooks/useRealtime';
-import { listarMisViajes } from '@/services/viajes';
-import type { Viaje } from '@/types/rutago';
+import { useMisViajes } from '@/hooks/useViajes';
 import { textoDeError } from '@/utils/mensajes';
 import { ESTADO_VIAJE, idEstado, tituloRuta } from '@/utils/viajes';
 
@@ -35,11 +34,33 @@ const MENSAJES_UBICACION: Partial<Record<EstadoUbicacion, string>> = {
 export default function MapaPasajero() {
   const [miUbicacion, setMiUbicacion] = useState<Coordenada | null>(null);
   const [estadoUbicacion, setEstadoUbicacion] = useState<EstadoUbicacion>('consultando');
-  const [viajes, setViajes] = useState<Viaje[]>([]);
-  const [vehiculos, setVehiculos] = useState<Record<number, Coordenada>>({});
-  const [cargando, setCargando] = useState(true);
+  const misViajes = useMisViajes();
+  const viajes = useMemo(
+    () =>
+      misViajes.viajes.filter((viaje) => {
+        const id = idEstado(viaje);
+        return id === ESTADO_VIAJE.ACEPTADO || id === ESTADO_VIAJE.EN_CURSO;
+      }),
+    [misViajes.viajes],
+  );
+  const [enVivo, setEnVivo] = useState<Record<number, Coordenada>>({});
+  const vehiculos = useMemo(() => {
+    const posiciones: Record<number, Coordenada> = {};
+    viajes.forEach((viaje) => {
+      if (viaje.vehiculo?.latitud != null && viaje.vehiculo?.longitud != null) {
+        posiciones[viaje.id] = {
+          latitud: Number(viaje.vehiculo.latitud),
+          longitud: Number(viaje.vehiculo.longitud),
+        };
+      }
+    });
+    return { ...posiciones, ...enVivo };
+  }, [enVivo, viajes]);
   const [refrescando, setRefrescando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const cargando = misViajes.cargando || estadoUbicacion === 'consultando';
+  const error = misViajes.error
+    ? textoDeError(misViajes.error, 'No se pudieron consultar tus viajes activos.')
+    : null;
 
   const consultarUbicacion = useCallback(async () => {
     try {
@@ -65,34 +86,12 @@ export default function MapaPasajero() {
     }
   }, []);
 
-  const consultarViajes = useCallback(async () => {
-    try {
-      const activos = (await listarMisViajes()).filter((viaje) => {
-        const id = idEstado(viaje);
-        return id === ESTADO_VIAJE.ACEPTADO || id === ESTADO_VIAJE.EN_CURSO;
-      });
-      setViajes(activos);
-      const iniciales: Record<number, Coordenada> = {};
-      activos.forEach((viaje) => {
-        if (viaje.vehiculo?.latitud != null && viaje.vehiculo?.longitud != null) {
-          iniciales[viaje.id] = {
-            latitud: Number(viaje.vehiculo.latitud),
-            longitud: Number(viaje.vehiculo.longitud),
-          };
-        }
-      });
-      setVehiculos(iniciales);
-      setError(null);
-    } catch (err) {
-      setError(textoDeError(err, 'No se pudieron consultar tus viajes activos.'));
-    }
-  }, []);
-
+  const refrescarViajes = misViajes.refrescar;
   const cargar = useCallback(async () => {
-    await Promise.all([consultarUbicacion(), consultarViajes()]);
-    setCargando(false);
+    setEnVivo({});
+    await Promise.all([consultarUbicacion(), refrescarViajes()]);
     setRefrescando(false);
-  }, [consultarUbicacion, consultarViajes]);
+  }, [consultarUbicacion, refrescarViajes]);
 
   useFocusEffect(
     useCallback(() => {
@@ -108,7 +107,7 @@ export default function MapaPasajero() {
     const latitud = Number(evento.payload.latitud);
     const longitud = Number(evento.payload.longitud);
     if (!viajeId || !Number.isFinite(latitud) || !Number.isFinite(longitud)) return;
-    setVehiculos((actuales) => ({ ...actuales, [viajeId]: { latitud, longitud } }));
+    setEnVivo((actuales) => ({ ...actuales, [viajeId]: { latitud, longitud } }));
   }, []);
 
   useRealtime(alRecibir, salas);

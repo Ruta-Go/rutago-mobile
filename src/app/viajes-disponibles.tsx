@@ -1,5 +1,5 @@
 import { router, Stack } from "expo-router";
-import { useCallback, useState } from "react";
+import { useEffect, useMemo } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -14,7 +14,7 @@ import {
 import { volverSeguro } from "@/utils/navegacion";
 
 import { useUnirseViaje } from "@/hooks/useUnirseViaje";
-import { listarDisponiblesPasajero } from "@/services/viajes";
+import { useDisponiblesPasajero } from "@/hooks/useViajes";
 import { useUnionesStore } from "@/store/unionesStore";
 import type { Viaje } from "@/types/rutago";
 import {
@@ -27,29 +27,21 @@ import {
 import { mensajeDeError } from '@/utils/mensajes';
 
 export default function ViajesDisponiblesScreen() {
-  const [viajes, setViajes] = useState<Viaje[]>([]);
-  const [cargando, setCargando] = useState(true);
-  const [refrescando, setRefrescando] = useState(false);
+  const consulta = useDisponiblesPasajero();
+  const { cargando, refrescando, error, refrescar } = consulta;
+  const viajes = useMemo(
+    () => consulta.viajes.filter((viaje) => idEstado(viaje) === ESTADO_VIAJE.BUSCANDO),
+    [consulta.viajes],
+  );
 
   // Acciones optimistas: el store decide qué viajes se ocultan mientras la
   // solicitud está en curso o esperando conexión.
   const uniones = useUnionesStore((estado) => estado.uniones);
   const quitarUnion = useUnionesStore((estado) => estado.quitar);
 
-  const cargar = useCallback(async () => {
-    try {
-      const lista = (await listarDisponiblesPasajero()).filter(
-        (viaje) => idEstado(viaje) === ESTADO_VIAJE.BUSCANDO,
-      );
-      setViajes(lista);
-    } catch (error) {
-      console.error("Error al cargar viajes disponibles:", mensajeDeError(error));
-      Alert.alert("Error", mensajeDeError(error));
-    } finally {
-      setCargando(false);
-      setRefrescando(false);
-    }
-  }, []);
+  useEffect(() => {
+    if (error) Alert.alert("Error", mensajeDeError(error));
+  }, [error]);
 
   const {
     mutate,
@@ -61,8 +53,6 @@ export default function ViajesDisponiblesScreen() {
         resultado.offline ? "Guardado sin conexión" : "Listo",
         resultado.mensaje,
       );
-
-      if (!resultado.offline) void cargar();
     },
     onFallo: (mensaje) => {
       Alert.alert("No se pudo unir al viaje", mensaje);
@@ -101,10 +91,7 @@ export default function ViajesDisponiblesScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refrescando}
-            onRefresh={() => {
-              setRefrescando(true);
-              void cargar();
-            }}
+            onRefresh={() => void refrescar()}
             colors={["#087A35"]}
           />
         }

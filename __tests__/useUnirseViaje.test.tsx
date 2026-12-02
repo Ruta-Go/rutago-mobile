@@ -5,14 +5,21 @@ jest.mock("@/services/colaOffline", () => ({
   listarPendientes: jest.fn(async () => []),
 }));
 
+import type { ReactNode } from "react";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react-native";
 
 import { useUnirseViaje } from "@/hooks/useUnirseViaje";
 import { mutarConCola } from "@/services/colaOffline";
 import { useUnionesStore } from "@/store/unionesStore";
+import { crearClienteConsultas } from "@/services/consultas";
 import type { Viaje } from "@/types/rutago";
 
 const ejecutar = mutarConCola as jest.Mock;
+
+function Proveedor({ children }: { children: ReactNode }) {
+  return <QueryClientProvider client={crearClienteConsultas(Infinity)}>{children}</QueryClientProvider>;
+}
 
 const viaje: Viaje = {
   id: 12,
@@ -33,7 +40,7 @@ describe("useUnirseViaje", () => {
     });
     const onExito = jest.fn();
 
-    const { result } = await renderHook(() => useUnirseViaje({ onExito }));
+    const { result } = await renderHook(() => useUnirseViaje({ onExito }), { wrapper: Proveedor });
 
     await act(async () => {
       await result.current.mutateAsync(viaje);
@@ -66,7 +73,7 @@ describe("useUnirseViaje", () => {
     });
     const onExito = jest.fn();
 
-    const { result } = await renderHook(() => useUnirseViaje({ onExito }));
+    const { result } = await renderHook(() => useUnirseViaje({ onExito }), { wrapper: Proveedor });
 
     await act(async () => {
       await result.current.mutateAsync(viaje);
@@ -92,7 +99,7 @@ describe("useUnirseViaje", () => {
     ejecutar.mockResolvedValue({ ok: false, offline: false, error });
     const onFallo = jest.fn();
 
-    const { result } = await renderHook(() => useUnirseViaje({ onFallo }));
+    const { result } = await renderHook(() => useUnirseViaje({ onFallo }), { wrapper: Proveedor });
 
     await act(async () => {
       await expect(result.current.mutateAsync(viaje)).rejects.toBe(error);

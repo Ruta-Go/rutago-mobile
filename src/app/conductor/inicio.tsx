@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -12,7 +12,7 @@ import { esRolValido, nombreRol } from '@/constants/roles';
 import { useRealtime } from '@/hooks/useRealtime';
 import { useResponsivo } from '@/hooks/useResponsivo';
 import { useSesion } from '@/hooks/useSesion';
-import { listarNotificaciones } from '@/services/notificaciones';
+import { useNotificaciones } from '@/hooks/useNotificaciones';
 
 type Opcion = {
   titulo: string;
@@ -54,28 +54,14 @@ export default function InicioConductor() {
   const rolId = Number(usuario?.rolId ?? usuario?.rol?.id);
   const rolValido = esRolValido(rolId);
   const diseno = useResponsivo();
-  const [noLeidas, setNoLeidas] = useState(0);
-
-  const cargarNoLeidas = useCallback(async () => {
-    if (!rolValido) return;
-    try {
-      const lista = await listarNotificaciones();
-      setNoLeidas(lista.filter((item) => !item.leida).length);
-    } catch {
-      // Sin conexión no se muestra un número inventado.
-    }
-  }, [rolValido]);
-
-  useEffect(() => {
-    void Promise.resolve().then(cargarNoLeidas);
-  }, [cargarNoLeidas]);
+  const { noLeidas, refrescar: refrescarAvisos } = useNotificaciones();
 
   useRealtime((evento) => {
     if (
       evento.tipo === 'notificacion' ||
       evento.tipo === 'notificacion_leida'
     ) {
-      void cargarNoLeidas();
+      void refrescarAvisos();
     }
   });
 

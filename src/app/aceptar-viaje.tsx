@@ -14,7 +14,8 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { volverSeguro } from '@/utils/navegacion';
 
 import { NOMBRES_ESTADO_VEHICULO } from '@/constants/estados';
-import { aceptarViaje, obtenerViaje } from '@/services/viajes';
+import { useAccionesViaje } from '@/hooks/useAccionesViaje';
+import { obtenerViaje } from '@/services/viajes';
 import { listarVehiculos } from '@/services/catalogos';
 import type { Vehiculo, Viaje } from '@/types/rutago';
 import { tituloRuta } from '@/utils/viajes';
@@ -28,7 +29,8 @@ export default function AceptarViajeScreen() {
   const [vehiculoId, setVehiculoId] = useState<number | null>(null);
   const [cargando, setCargando] = useState(true);
   const [refrescando, setRefrescando] = useState(false);
-  const [guardando, setGuardando] = useState(false);
+  const { aceptar } = useAccionesViaje();
+  const guardando = aceptar.isPending;
 
   const cargar = useCallback(async () => {
     if (!Number.isFinite(viajeId) || viajeId <= 0) {
@@ -63,8 +65,7 @@ export default function AceptarViajeScreen() {
       return;
     }
     try {
-      setGuardando(true);
-      const mensaje = await aceptarViaje(viajeId, vehiculoId);
+      const mensaje = await aceptar.mutateAsync({ viajeId, vehiculoId });
       Alert.alert('Listo', mensaje ?? 'Viaje aceptado.', [
         {
           text: 'Ver mis viajes',
@@ -74,8 +75,6 @@ export default function AceptarViajeScreen() {
       ]);
     } catch (error) {
       Alert.alert('Error', mensajeDeError(error, 'No se pudo aceptar el viaje.'));
-    } finally {
-      setGuardando(false);
     }
   };
 

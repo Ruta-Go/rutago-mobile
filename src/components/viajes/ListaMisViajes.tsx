@@ -14,15 +14,12 @@ import { router } from 'expo-router';
 import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
 import { ROLES } from '@/constants/roles';
 import { Colores } from '@/constants/tema';
+import { useAccionesViaje } from '@/hooks/useAccionesViaje';
 import { useRealtime, type EventoTiempoReal } from '@/hooks/useRealtime';
 import { useSesion } from '@/hooks/useSesion';
+import { useMisViajes } from '@/hooks/useViajes';
 import { obtenerUbicacionVehiculo } from '@/services/vehiculos';
-import {
-  bajarseDeViaje,
-  cambiarEstadoViaje,
-  listarMisViajesConCache,
-  type AccionViaje,
-} from '@/services/viajes';
+import type { AccionViaje } from '@/services/viajes';
 import type { Viaje } from '@/types/rutago';
 import {
   ESTADO_VIAJE,
@@ -91,12 +88,11 @@ export default function ListaMisViajes({
 }: Propiedades) {
   const { usuario } = useSesion();
   const rolId = Number(usuario?.rolId ?? usuario?.rol?.id);
-  const [viajes, setViajes] = useState<Viaje[]>([]);
+  const { viajes, cargando, refrescando, error, refrescar } = useMisViajes();
+  const acciones = useAccionesViaje();
   const [ubicaciones, setUbicaciones] = useState<Record<number, UbicacionEnVivo>>(
     {},
   );
-  const [cargando, setCargando] = useState(true);
-  const [refrescando, setRefrescando] = useState(false);
   const [accionEnCurso, setAccionEnCurso] = useState<string | null>(null);
 
   const cargarUbicaciones = useCallback(async (lista: Viaje[]) => {
@@ -137,28 +133,13 @@ export default function ListaMisViajes({
     setUbicaciones(datos);
   }, []);
 
-  const cargar = useCallback(async () => {
-    try {
-      const { datos: lista, offline } = await listarMisViajesConCache(
-        usuario?.id ?? rolId,
-      );
-      setViajes(lista);
-      if (offline) {
-        console.info('[offline] mostré tus viajes guardados del último acceso.');
-      }
-      await cargarUbicaciones(lista);
-    } catch (error) {
-      console.error('Error al cargar mis viajes:', mensajeDeError(error));
-      Alert.alert('Error', mensajeDeError(error));
-    } finally {
-      setCargando(false);
-      setRefrescando(false);
-    }
-  }, [cargarUbicaciones, rolId, usuario]);
+  useEffect(() => {
+    void Promise.resolve().then(() => cargarUbicaciones(viajes));
+  }, [cargarUbicaciones, viajes]);
 
   useEffect(() => {
-    void Promise.resolve().then(cargar);
-  }, [cargar]);
+    if (error) Alert.alert('Error', mensajeDeError(error));
+  }, [error]);
 
   const manejarUbicacion = useCallback((evento: EventoTiempoReal) => {
     if (evento.tipo !== 'ubicacion' || !evento.payload) return;
@@ -204,9 +185,11 @@ export default function ListaMisViajes({
           const clave = `${viaje.id}-${endpoint}`;
           setAccionEnCurso(clave);
           try {
-            const mensaje = await cambiarEstadoViaje(viaje.id, endpoint);
+            const mensaje = await acciones.cambiarEstado.mutateAsync({
+              viajeId: viaje.id,
+              accion: endpoint,
+            });
             Alert.alert('Listo', mensaje ?? 'Viaje actualizado.');
-            await cargar();
           } catch (error) {
             Alert.alert('Error', mensajeDeError(error));
           } finally {
@@ -226,9 +209,8 @@ export default function ListaMisViajes({
           if (accionEnCurso) return;
           setAccionEnCurso(`${viaje.id}-bajarse`);
           try {
-            const mensaje = await bajarseDeViaje(viaje.id);
+            const mensaje = await acciones.bajarse.mutateAsync(viaje.id);
             Alert.alert('Listo', mensaje ?? 'Saliste del viaje.');
-            await cargar();
           } catch (error) {
             Alert.alert('Error', mensajeDeError(error));
           } finally {
@@ -252,10 +234,7 @@ export default function ListaMisViajes({
         refreshControl={
           <RefreshControl
             refreshing={refrescando}
-            onRefresh={() => {
-              setRefrescando(true);
-              void cargar();
-            }}
+            onRefresh={() => void refrescar()}
             colors={['#087A35']}
           />
         }>

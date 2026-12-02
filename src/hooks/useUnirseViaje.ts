@@ -1,4 +1,6 @@
-import { useMutation } from "@/hooks/useMutation";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+
+import { CLAVES } from "@/services/consultas";
 import { unirseAViaje } from "@/services/viajes";
 import { useUnionesStore } from "@/store/unionesStore";
 import type { Viaje } from "@/types/rutago";
@@ -23,7 +25,9 @@ type OpcionesUnion = {
 };
 
 export function useUnirseViaje(opciones: OpcionesUnion = {}) {
-  return useMutation<ResultadoUnion, Viaje, void>({
+  const cliente = useQueryClient();
+
+  return useMutation<ResultadoUnion, unknown, Viaje>({
     mutationFn: async (viaje) => {
       const resultado = await unirseAViaje(viaje.id);
 
@@ -50,6 +54,7 @@ export function useUnirseViaje(opciones: OpcionesUnion = {}) {
         store.marcarPendiente(viaje.id, tituloRuta(viaje));
       } else {
         store.marcarSincronizada(viaje.id, tituloRuta(viaje));
+        void cliente.invalidateQueries({ queryKey: CLAVES.viajes });
       }
       opciones.onExito?.(resultado, viaje);
     },
@@ -60,7 +65,7 @@ export function useUnirseViaje(opciones: OpcionesUnion = {}) {
     },
 
     onSettled: (resultado, error, viaje) => {
-      opciones.onTerminado?.(resultado ?? null, error, viaje);
+      opciones.onTerminado?.(resultado ?? null, error ?? null, viaje);
     },
   });
 }

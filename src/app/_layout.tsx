@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -12,6 +13,7 @@ import { Colores } from '@/constants/tema';
 import { SesionProvider, useSesion } from '@/hooks/useSesion';
 import { useSincronizacionUniones } from '@/hooks/useSincronizacionUniones';
 import { iniciarSincronizacionAutomatica } from '@/services/colaOffline';
+import { clienteConsultas } from '@/services/consultas';
 import { FUENTES_ICONOS } from '@/services/fuentes';
 import { GestorNotificaciones } from '@/components/notificaciones/GestorNotificaciones';
 
@@ -83,24 +85,26 @@ export default function RootLayout() {
   }, [fuentesListas, errorFuentes]);
 
   return (
-    <ToastProvider>
-      <SesionProvider>
-        <StatusBar style="dark" />
-        <GestorNotificaciones />
-        <View style={styles.contenedorAplicacion}>
-          <View style={styles.franjaIdentidad} />
-          {!fuentesListas && !errorFuentes ? (
-            <View style={styles.cargando}>
-              <ActivityIndicator size="large" color={Colores.primario} />
-            </View>
-          ) : (
-            <View style={styles.cuerpo}>
-              <Navegador />
-            </View>
-          )}
-        </View>
-      </SesionProvider>
-    </ToastProvider>
+    <QueryClientProvider client={clienteConsultas}>
+      <ToastProvider>
+        <SesionProvider>
+          <StatusBar style="dark" />
+          <GestorNotificaciones />
+          <View style={styles.contenedorAplicacion}>
+            <View style={styles.franjaIdentidad} />
+            {!fuentesListas && !errorFuentes ? (
+              <View style={styles.cargando}>
+                <ActivityIndicator size="large" color={Colores.primario} />
+              </View>
+            ) : (
+              <View style={styles.cuerpo}>
+                <Navegador />
+              </View>
+            )}
+          </View>
+        </SesionProvider>
+      </ToastProvider>
+    </QueryClientProvider>
   );
 }
 

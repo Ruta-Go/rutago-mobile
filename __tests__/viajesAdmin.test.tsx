@@ -20,14 +20,21 @@ jest.mock('@/services/recursos', () => ({
   listarRecurso: jest.fn(),
 }));
 
+import type { ReactElement } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
 import ViajesAdmin from '@/app/admin/viajes';
 import { listarRecurso } from '@/services/recursos';
+import { crearClienteConsultas } from '@/services/consultas';
 
 const listar = listarRecurso as jest.Mock;
 const empujar = router.push as jest.Mock;
+
+function conConsultas(pantalla: ReactElement) {
+  return <QueryClientProvider client={crearClienteConsultas(Infinity)}>{pantalla}</QueryClientProvider>;
+}
 
 const viajes = [
   { id: 1, estado: { id: 1, nombre: 'Buscando conductor' } },
@@ -48,7 +55,7 @@ describe('viajes del administrador', () => {
   });
 
   it('lista todos los viajes y abre el detalle al tocar uno', async () => {
-    await render(<ViajesAdmin />);
+    await render(conConsultas(<ViajesAdmin />));
 
     expect(await screen.findByTestId('viaje-1')).toBeTruthy();
     expect(screen.getByTestId('viaje-5')).toBeTruthy();
@@ -61,7 +68,7 @@ describe('viajes del administrador', () => {
   });
 
   it('filtra los viajes sin conductor', async () => {
-    await render(<ViajesAdmin />);
+    await render(conConsultas(<ViajesAdmin />));
     await screen.findByTestId('viaje-1');
 
     await fireEvent.press(screen.getByTestId('filtro-sin-conductor'));
@@ -72,7 +79,7 @@ describe('viajes del administrador', () => {
   });
 
   it('muestra en vivo solo los viajes en curso con su vehículo en el mapa', async () => {
-    await render(<ViajesAdmin />);
+    await render(conConsultas(<ViajesAdmin />));
     await screen.findByTestId('viaje-1');
 
     await fireEvent.press(screen.getByTestId('filtro-en-vivo'));
@@ -83,7 +90,7 @@ describe('viajes del administrador', () => {
   });
 
   it('resume finalizados, cancelados e ingresos en reportes', async () => {
-    await render(<ViajesAdmin />);
+    await render(conConsultas(<ViajesAdmin />));
     await screen.findByTestId('viaje-1');
 
     await fireEvent.press(screen.getByTestId('filtro-reportes'));

@@ -14,7 +14,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { volverSeguro } from '@/utils/navegacion';
 
 import { etiquetaRuta, listarHorariosPorRuta, listarRutas } from '@/services/catalogos';
-import { crearViaje } from '@/services/viajes';
+import { useAccionesViaje } from '@/hooks/useAccionesViaje';
 import type { Horario, Ruta } from '@/types/rutago';
 import { mensajeDeError } from '@/utils/mensajes';
 
@@ -28,7 +28,8 @@ export default function CrearViajeScreen() {
   const [horarioId, setHorarioId] = useState<number | null>(null);
   const [precio, setPrecio] = useState('');
   const [cargando, setCargando] = useState(true);
-  const [guardando, setGuardando] = useState(false);
+  const { crear } = useAccionesViaje();
+  const guardando = crear.isPending;
 
   useEffect(() => {
     let activo = true;
@@ -93,9 +94,8 @@ export default function CrearViajeScreen() {
     }
 
     try {
-      setGuardando(true);
       const mensaje =
-        (await crearViaje({
+        (await crear.mutateAsync({
           rutaId,
           horarioId,
           ...(precioNumero !== undefined ? { precioEstimado: precioNumero } : {}),
@@ -109,10 +109,8 @@ export default function CrearViajeScreen() {
       ]);
     } catch (error) {
       Alert.alert('Error', mensajeDeError(error, 'No se pudo solicitar el viaje.'));
-    } finally {
-      setGuardando(false);
     }
-  }, [horarioId, precio, rutaId]);
+  }, [crear, horarioId, precio, rutaId]);
 
   const rutaSeleccionada = rutas.find((ruta) => ruta.id === rutaId);
 

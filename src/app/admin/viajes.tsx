@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -14,8 +14,7 @@ import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
 import { FiltroSegmentado, type OpcionFiltro } from '@/components/navegacion/FiltroSegmentado';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
-import { listarViajesAdmin } from '@/services/viajes';
-import type { Viaje } from '@/types/rutago';
+import { useViajesAdmin } from '@/hooks/useViajes';
 import { textoDeError } from '@/utils/mensajes';
 import { ESTADO_VIAJE, fechaLegible, idEstado, nombreEstado, tituloRuta } from '@/utils/viajes';
 
@@ -41,29 +40,11 @@ function precioLegible(valor: number): string {
 
 export default function ViajesAdmin() {
   const [filtro, setFiltro] = useState<Filtro>('todos');
-  const [viajes, setViajes] = useState<Viaje[]>([]);
-  const [total, setTotal] = useState<number | null>(null);
-  const [cargando, setCargando] = useState(true);
-  const [refrescando, setRefrescando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const cargar = useCallback(async () => {
-    try {
-      const resultado = await listarViajesAdmin();
-      setViajes(resultado.viajes);
-      setTotal(resultado.total);
-      setError(null);
-    } catch (err) {
-      setError(textoDeError(err, 'No se pudieron consultar los viajes.'));
-    } finally {
-      setCargando(false);
-      setRefrescando(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void Promise.resolve().then(cargar);
-  }, [cargar]);
+  const consulta = useViajesAdmin();
+  const { viajes, total, cargando, refrescando, refrescar } = consulta;
+  const error = consulta.error
+    ? textoDeError(consulta.error, 'No se pudieron consultar los viajes.')
+    : null;
 
   const estados = ESTADOS_FILTRO[filtro];
   const visibles = useMemo(
@@ -98,10 +79,7 @@ export default function ViajesAdmin() {
       refreshControl={
         <RefreshControl
           refreshing={refrescando}
-          onRefresh={() => {
-            setRefrescando(true);
-            void cargar();
-          }}
+          onRefresh={() => void refrescar()}
           colors={[Colores.primario]}
         />
       }>

@@ -23,6 +23,8 @@ jest.mock('@/services/colaOffline', () => ({
   listarPendientes: jest.fn(async () => []),
 }));
 
+import type { ReactElement } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Alert } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
@@ -31,6 +33,7 @@ import * as moduloSesion from '@/hooks/useSesion';
 import { api } from '@/services/api';
 import { mutarConCola } from '@/services/colaOffline';
 import { useUnionesStore } from '@/store/unionesStore';
+import { crearClienteConsultas } from '@/services/consultas';
 import type { Viaje } from '@/types/rutago';
 
 const sesion = (moduloSesion as unknown as {
@@ -38,6 +41,10 @@ const sesion = (moduloSesion as unknown as {
 }).__sesion;
 const obtener = api.get as jest.Mock;
 const ejecutar = mutarConCola as jest.Mock;
+
+function conConsultas(pantalla: ReactElement) {
+  return <QueryClientProvider client={crearClienteConsultas(Infinity)}>{pantalla}</QueryClientProvider>;
+}
 
 function viajeBase(cambios: Partial<Viaje> = {}): Viaje {
   return {
@@ -77,7 +84,7 @@ describe('detalle de viaje: unirse', () => {
       datos: { message: 'Te uniste al viaje.' },
     });
 
-    await render(<DetalleViajeScreen />);
+    await render(conConsultas(<DetalleViajeScreen />));
     const boton = await screen.findByTestId('boton-unirse');
 
     await fireEvent.press(boton);
@@ -97,7 +104,7 @@ describe('detalle de viaje: unirse', () => {
       error: new Error('El viaje no tiene cupos disponibles'),
     });
 
-    await render(<DetalleViajeScreen />);
+    await render(conConsultas(<DetalleViajeScreen />));
     await fireEvent.press(await screen.findByTestId('boton-unirse'));
 
     await waitFor(() =>
@@ -115,7 +122,7 @@ describe('detalle de viaje: unirse', () => {
       viajeBase({ pasajeros: [{ id: 50, usuarioId: 50, nombres: 'Yo' }] }),
     );
 
-    await render(<DetalleViajeScreen />);
+    await render(conConsultas(<DetalleViajeScreen />));
     await screen.findByText('ABC123');
 
     expect(screen.queryByTestId('boton-unirse')).toBeNull();
@@ -129,7 +136,7 @@ describe('detalle de viaje: unirse', () => {
       }),
     );
 
-    await render(<DetalleViajeScreen />);
+    await render(conConsultas(<DetalleViajeScreen />));
 
     expect(await screen.findByText('Este viaje ya no tiene cupos disponibles.')).toBeTruthy();
     expect(screen.queryByTestId('boton-unirse')).toBeNull();
@@ -138,7 +145,7 @@ describe('detalle de viaje: unirse', () => {
   it('no ofrece unirse en viajes en curso', async () => {
     responderViaje(viajeBase({ estado: { id: 3, nombre: 'En curso' } }));
 
-    await render(<DetalleViajeScreen />);
+    await render(conConsultas(<DetalleViajeScreen />));
     await screen.findByText('ABC123');
 
     expect(screen.queryByTestId('boton-unirse')).toBeNull();
@@ -148,7 +155,7 @@ describe('detalle de viaje: unirse', () => {
     sesion.usuario = { id: 50, rolId: 2 };
     responderViaje(viajeBase());
 
-    await render(<DetalleViajeScreen />);
+    await render(conConsultas(<DetalleViajeScreen />));
     await screen.findByText('ABC123');
 
     expect(screen.queryByTestId('boton-unirse')).toBeNull();

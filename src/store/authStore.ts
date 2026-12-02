@@ -5,6 +5,7 @@ import { esRolValido } from "@/constants/roles";
 import { leerSesion, suscribirseASesion } from "@/services/api";
 import { getUser, logout, type UsuarioAuth } from "@/services/authService";
 import { vaciarCola } from "@/services/colaOffline";
+import { clienteConsultas } from "@/services/consultas";
 import { useUnionesStore } from "@/store/unionesStore";
 
 export type UsuarioSesion = UsuarioAuth;
@@ -87,6 +88,7 @@ export const useAuthStore = create<EstadoAuth>((set, get) => ({
     await logout();
 
     await vaciarCola();
+    clienteConsultas.clear();
     useUnionesStore.getState().limpiar();
     set({ token: null, usuario: null, cargando: false, bloqueada: false });
     router.replace("/");
