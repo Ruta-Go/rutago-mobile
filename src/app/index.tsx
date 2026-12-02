@@ -168,6 +168,21 @@ export default function PantallaBienvenida() {
           />
         </Pressable>
 
+        <Pressable
+          testID="entrada-directa"
+          accessibilityRole="link"
+          accessibilityLabel="Entrar sin elegir rol"
+          hitSlop={8}
+          onPress={() => router.push('/iniciar-sesion')}
+          style={({ pressed }) => [
+            styles.entradaDirecta,
+            pressed && styles.opcionPresionada,
+          ]}>
+          <Text style={styles.entradaDirectaTexto}>
+            ¿Eres administrador? Entrar sin elegir rol
+          </Text>
+        </Pressable>
+
         <Text style={styles.pie}>
           Movilidad real entre los barrios de Buenaventura y la Universidad
         </Text>
@@ -346,6 +361,17 @@ const styles = StyleSheet.create({
     color: Colores.blanco,
     fontSize: Tipografia.boton,
     fontWeight: '800',
+  },
+  entradaDirecta: {
+    alignSelf: 'center',
+    marginTop: Espacios.lg,
+    paddingVertical: Espacios.xs,
+  },
+  entradaDirectaTexto: {
+    color: Colores.primario,
+    fontSize: Tipografia.etiqueta,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
   },
   pie: {
     color: Colores.textoTerciario,

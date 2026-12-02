@@ -13,8 +13,11 @@ import { isAxiosError, type AxiosError } from 'axios';
 import { Stack, useLocalSearchParams } from 'expo-router';
 
 import { ROLES } from '@/constants/roles';
+import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 import { useSesion } from '@/hooks/useSesion';
+import { useUnirseViaje } from '@/hooks/useUnirseViaje';
 import { api, extraerDatos } from '@/services/api';
+import { useUnionesStore } from '@/store/unionesStore';
 import type { UsuarioResumen, Viaje } from '@/types/rutago';
 import { volverSeguro } from '@/utils/navegacion';
 import { ESTADO_VIAJE, etiquetaEstado, idEstado } from '@/utils/viajes';
@@ -131,6 +134,42 @@ export default function DetalleViajeScreen() {
   const capacidad = viaje?.vehiculo?.capacidadPasajeros;
   const ocupados = viaje?.pasajeros?.length ?? 0;
 
+  const union = useUnionesStore((s) => (viaje ? s.uniones[viaje.id] : undefined));
+  const { mutate: unirse, isPending: uniendose } = useUnirseViaje({
+    onExito: (resultado) => {
+      Alert.alert(
+        resultado.offline ? 'Guardado sin conexión' : 'Listo',
+        resultado.mensaje,
+      );
+      if (!resultado.offline) void cargar();
+    },
+    onFallo: (mensaje) => {
+      Alert.alert('No se pudo unir al viaje', mensaje);
+      void cargar();
+    },
+  });
+
+  const yaEsPasajero = Boolean(
+    usuario?.id != null &&
+      viaje?.pasajeros?.some(
+        (pasajero) => String(pasajero.usuarioId ?? pasajero.id) === String(usuario.id),
+      ),
+  );
+  const admiteUniones =
+    estado === ESTADO_VIAJE.BUSCANDO || estado === ESTADO_VIAJE.ACEPTADO;
+  const sinCupo = capacidad != null && ocupados >= capacidad;
+  const unionEnProceso = union?.estado === 'enviando' || union?.estado === 'pendiente';
+  const puedeUnirse =
+    rolId === ROLES.PASAJERO && admiteUniones && !yaEsPasajero && !sinCupo;
+
+  const confirmarUnion = () => {
+    if (!viaje || uniendose || unionEnProceso) return;
+    Alert.alert('Unirse al viaje', `¿Quieres unirte al viaje #${viaje.id}?`, [
+      { text: 'Volver', style: 'cancel' },
+      { text: 'Unirme', onPress: () => unirse(viaje) },
+    ]);
+  };
+
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
@@ -210,6 +249,33 @@ export default function DetalleViajeScreen() {
                     : etiquetaEstado(viaje)}
               </Text>
             </View>
+
+            {puedeUnirse && (
+              <Pressable
+                testID="boton-unirse"
+                accessibilityRole="button"
+                accessibilityState={{ disabled: uniendose || unionEnProceso, busy: uniendose }}
+                style={[
+                  styles.botonUnirse,
+                  (uniendose || unionEnProceso) && styles.botonDeshabilitado,
+                ]}
+                disabled={uniendose || unionEnProceso}
+                onPress={confirmarUnion}>
+                {uniendose ? (
+                  <ActivityIndicator size="small" color={Colores.blanco} />
+                ) : (
+                  <Text style={styles.textoUnirse}>
+                    {union?.estado === 'pendiente'
+                      ? 'Solicitud guardada · se enviará con conexión'
+                      : 'Unirse al viaje'}
+                  </Text>
+                )}
+              </Pressable>
+            )}
+
+            {rolId === ROLES.PASAJERO && admiteUniones && !yaEsPasajero && sinCupo && (
+              <Text style={styles.avisoCupo}>Este viaje ya no tiene cupos disponibles.</Text>
+            )}
 
             {puedeCancelar && (
               <Pressable
@@ -296,5 +362,25 @@ const styles = StyleSheet.create({
     marginTop: 22,
   },
   botonDeshabilitado: { opacity: 0.6 },
+  botonUnirse: {
+    backgroundColor: Colores.primario,
+    borderRadius: Radios.medio,
+    paddingVertical: Espacios.md,
+    paddingHorizontal: Espacios.lg,
+    alignItems: 'center',
+    marginTop: Espacios.xl,
+  },
+  textoUnirse: {
+    color: Colores.blanco,
+    fontSize: Tipografia.cuerpo,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  avisoCupo: {
+    color: Colores.textoSecundario,
+    fontSize: Tipografia.etiqueta,
+    textAlign: 'center',
+    marginTop: Espacios.xl,
+  },
   textoCancelar: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
 });

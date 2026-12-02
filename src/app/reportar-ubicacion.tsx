@@ -48,6 +48,8 @@ type UbicacionBackend = {
 
 type SuscripcionGPS = Awaited<ReturnType<typeof Location.watchPositionAsync>>;
 
+const ESTADOS_RECHAZO = new Set([400, 401, 403, 404]);
+
 function mensajeError(error: unknown): string {
   const err = error as AxiosError<{ message?: string }>;
   if (err.response?.data?.message) return err.response.data.message;
@@ -71,6 +73,14 @@ export default function ReportarUbicacionScreen() {
   const [fondoActivo, setFondoActivo] = useState(false);
   const [ultimoReporte, setUltimoReporte] = useState<UltimoReporte | null>(null);
   const suscripcion = useRef<SuscripcionGPS | null>(null);
+  const monitoreandoRef = useRef(false);
+
+  const detenerMonitoreo = useCallback(() => {
+    suscripcion.current?.remove();
+    suscripcion.current = null;
+    monitoreandoRef.current = false;
+    setMonitoreando(false);
+  }, []);
 
   const cargar = useCallback(async () => {
     try {
@@ -103,6 +113,7 @@ export default function ReportarUbicacionScreen() {
     () => () => {
       suscripcion.current?.remove();
       suscripcion.current = null;
+      monitoreandoRef.current = false;
     },
     [],
   );
@@ -198,7 +209,7 @@ export default function ReportarUbicacionScreen() {
          * No marco "último reporte" porque todavía no llegó al servidor.
          */
         if (resultado.offline) {
-          if (!monitoreando) {
+          if (!monitoreandoRef.current) {
             Alert.alert(
               'Sin conexión',
               'La ubicación quedó guardada y se enviará cuando vuelva la red.',
@@ -215,14 +226,27 @@ export default function ReportarUbicacionScreen() {
         });
         return true;
       } catch (error) {
+        const estado = isAxiosError(error) ? error.response?.status : undefined;
+        if (
+          monitoreandoRef.current &&
+          estado !== undefined &&
+          ESTADOS_RECHAZO.has(estado)
+        ) {
+          detenerMonitoreo();
+          Alert.alert(
+            'Monitoreo detenido',
+            `${mensajeError(error)}\nDejamos de enviar tu ubicación para este viaje.`,
+          );
+          return false;
+        }
         console.warn('Error al reportar ubicación:', mensajeError(error));
-        if (!monitoreando) Alert.alert('Error', mensajeError(error));
+        if (!monitoreandoRef.current) Alert.alert('Error', mensajeError(error));
         return false;
       } finally {
         setEnviando(false);
       }
     },
-    [monitoreando, viaje],
+    [detenerMonitoreo, viaje],
   );
 
   const reportarUnaVez = async () => {
@@ -261,9 +285,7 @@ export default function ReportarUbicacionScreen() {
       return;
     }
     if (monitoreando) {
-      suscripcion.current?.remove();
-      suscripcion.current = null;
-      setMonitoreando(false);
+      detenerMonitoreo();
       return;
     }
     try {
@@ -272,6 +294,12 @@ export default function ReportarUbicacionScreen() {
         Alert.alert('Permiso denegado', 'Debes permitir el uso de la ubicación.');
         return;
       }
+      const activos = await Location.hasServicesEnabledAsync();
+      if (!activos) {
+        Alert.alert('Ubicación desactivada', 'Activa el GPS del dispositivo.');
+        return;
+      }
+      monitoreandoRef.current = true;
       suscripcion.current = await Location.watchPositionAsync(
         {
           accuracy: Location.Accuracy.High,
@@ -289,6 +317,7 @@ export default function ReportarUbicacionScreen() {
       setMonitoreando(true);
       Alert.alert('Monitoreo activo', 'Reportaremos tu coordenada cada 10 segundos.');
     } catch (error) {
+      detenerMonitoreo();
       Alert.alert('Error', mensajeError(error));
     }
   };

@@ -266,7 +266,7 @@ export default function GestionDetalleScreen() {
         if (Object.keys(payloadBasico).length > 0) {
           await actualizarRecurso(config.endpoint, id as number, payloadBasico);
         }
-        await api.patch(`/usuarios/${id}/rol`, { rolId: rolNuevo });
+        await api.put(`/usuarios/${id}/rol`, { rolId: rolNuevo });
       } else if (editando) {
         await actualizarRecurso(config.endpoint, id as number, payload);
       } else {
