@@ -5,16 +5,10 @@ import {
   api,
   guardarSesion,
   guardarUsuarioSesion,
-  intercambiarRefreshToken,
-  leerRefreshToken,
-  leerSesion,
   limpiarSesion,
   type RespuestaApi,
 } from './api';
-import {
-  autenticarConBiometria,
-  canUseBiometrics as puedeUsarBiometria,
-} from './biometria';
+import { canUseBiometrics as puedeUsarBiometria } from './biometria';
 
 type MensajeRespuesta = RespuestaApi<never> & {
   message?: string;
@@ -196,40 +190,6 @@ export const cerrarSesion = logout;
 /** Delegué la comprobación biométrica al servicio que consulta hardware y enrolamiento reales. */
 export async function canUseBiometrics(): Promise<boolean> {
   return puedeUsarBiometria();
-}
-
-/**
- * Reanudé la sesión con el refresh token ya guardado; así la biometría no
- * necesita almacenar contraseñas y el backend sigue siendo la fuente de verdad.
- */
-export async function iniciarSesionBiometrica(): Promise<LoginResponse> {
-  try {
-    await autenticarConBiometria();
-
-    const refreshToken = await leerRefreshToken();
-    if (!refreshToken) {
-      throw new Error(
-        'Inicia sesión con contraseña una vez para habilitar el ingreso biométrico.',
-      );
-    }
-
-    const sesion = await leerSesion();
-    const usuarioPrevio = validarUsuarioMovil(sesion.usuario);
-    const tokens = await intercambiarRefreshToken(refreshToken);
-
-    await guardarSesion(tokens.token, tokens.refreshToken, usuarioPrevio);
-    const usuario = await getUser();
-
-    return {
-      success: true,
-      message: 'Sesión iniciada con biometría',
-      token: tokens.token,
-      refreshToken: tokens.refreshToken,
-      usuario,
-    };
-  } catch (error) {
-    throw new Error(mensajeDe(error, 'No se pudo iniciar sesión con biometría'));
-  }
 }
 
 /** Solicita el enlace de recuperación. El backend responde 503 si no hay proveedor. */

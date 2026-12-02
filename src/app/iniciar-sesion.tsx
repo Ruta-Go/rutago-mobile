@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -15,16 +14,12 @@ import { Button, Card, Input, useToast } from '@/components/ui';
 import { nombreRol, rolDesdeSeleccion } from '@/constants/roles';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 import { useAuth } from '@/hooks/useAuth';
-import {
-  obtenerEstadoBiometria,
-  type EstadoBiometria,
-} from '@/services/biometria';
 import { mensajeDeInicioSesion } from '@/utils/mensajes';
 import { esCorreoValido } from '@/utils/validacion';
 
 export default function HomeScreen() {
   const parametros = useLocalSearchParams<{ correo?: string; rol?: string }>();
-  const { iniciarSesion, iniciarSesionBiometrica } = useAuth();
+  const { iniciarSesion } = useAuth();
   const rolEsperado = rolDesdeSeleccion(parametros.rol);
   const etiquetaRol = rolEsperado ? nombreRol(rolEsperado) : null;
   const [correo, setCorreo] = useState(
@@ -32,26 +27,9 @@ export default function HomeScreen() {
   );
   const [contrasena, setContrasena] = useState('');
   const [cargando, setCargando] = useState(false);
-  const [cargandoBiometria, setCargandoBiometria] = useState(false);
-  const [biometria, setBiometria] = useState<EstadoBiometria>({
-    disponible: false,
-    tipo: 'ninguna',
-    etiqueta: '',
-  });
   const [errorCorreo, setErrorCorreo] = useState<string | undefined>();
   const [errorContrasena, setErrorContrasena] = useState<string | undefined>();
   const { mostrar } = useToast();
-
-  /** Consulté el hardware real para mostrar el acceso biométrico sólo cuando existe. */
-  useEffect(() => {
-    let activo = true;
-    void obtenerEstadoBiometria().then((estado) => {
-      if (activo) setBiometria(estado);
-    });
-    return () => {
-      activo = false;
-    };
-  }, []);
 
   const manejarInicioSesion = async () => {
     if (cargando) return;
@@ -91,26 +69,6 @@ export default function HomeScreen() {
       mostrar(mensajeDeInicioSesion(error), { tipo: 'error' });
     } finally {
       setCargando(false);
-    }
-  };
-
-  /** Conecté el botón biométrico con la reanudación real de sesión del backend. */
-  const manejarBiometria = async () => {
-    if (cargandoBiometria || cargando) return;
-    setCargandoBiometria(true);
-    try {
-      await iniciarSesionBiometrica();
-      mostrar('Sesión iniciada con biometría', { tipo: 'exito' });
-      router.replace('/dashboard');
-    } catch (error) {
-      mostrar(
-        error instanceof Error
-          ? error.message
-          : 'No se pudo iniciar sesión con biometría',
-        { tipo: 'error' },
-      );
-    } finally {
-      setCargandoBiometria(false);
     }
   };
 
@@ -177,29 +135,6 @@ export default function HomeScreen() {
             cargando={cargando}
             onPress={manejarInicioSesion}
           />
-
-          {biometria.disponible ? (
-            <Pressable
-              testID="boton-biometria"
-              style={styles.biometria}
-              disabled={cargandoBiometria || cargando}
-              onPress={manejarBiometria}>
-              <MaterialCommunityIcons
-                name={
-                  biometria.tipo === 'faceid'
-                    ? 'face-recognition'
-                    : 'fingerprint'
-                }
-                size={22}
-                color={Colores.primario}
-              />
-              <Text style={styles.biometriaTexto}>
-                {cargandoBiometria
-                  ? 'Verificando identidad...'
-                  : `Entrar con ${biometria.etiqueta}`}
-              </Text>
-            </Pressable>
-          ) : null}
 
           <View style={styles.registro}>
             <Text style={styles.registroEtiqueta}>¿No tienes una cuenta? </Text>
@@ -285,23 +220,6 @@ const styles = StyleSheet.create({
     color: Colores.primario,
     fontSize: Tipografia.etiqueta,
     fontWeight: '600',
-  },
-  biometria: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Espacios.sm,
-    minHeight: 48,
-    marginTop: Espacios.md,
-    borderRadius: Radios.grande,
-    borderWidth: 1,
-    borderColor: Colores.borde,
-    backgroundColor: Colores.fondo,
-  },
-  biometriaTexto: {
-    color: Colores.primario,
-    fontSize: Tipografia.etiqueta,
-    fontWeight: '700',
   },
   registro: {
     flexDirection: 'row',

@@ -2,7 +2,6 @@ import { useAuthStore } from '@/store/authStore';
 import {
   canUseBiometrics,
   iniciarSesion as iniciarSesionServicio,
-  iniciarSesionBiometrica as iniciarSesionBiometricaServicio,
   registrarUsuario,
   solicitarRecuperacion,
   verificarTokenRecuperacion,
@@ -36,12 +35,6 @@ export function useAuth() {
     return respuesta;
   };
 
-  const iniciarSesionBiometrica = async (): Promise<LoginResponse> => {
-    const respuesta = await iniciarSesionBiometricaServicio();
-    await refrescarSesion();
-    return respuesta;
-  };
-
   return {
     token,
     usuario,
@@ -51,7 +44,6 @@ export function useAuth() {
     aplicarUsuario,
     cerrarSesion,
     iniciarSesion,
-    iniciarSesionBiometrica,
     canUseBiometrics,
     registrarUsuario,
     solicitarRecuperacion,
