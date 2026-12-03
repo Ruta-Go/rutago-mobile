@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +13,7 @@ import { useLocalSearchParams } from 'expo-router';
 
 import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
+import { useToast } from '@/components/ui';
 
 import {
   ESTADOS_VEHICULO,
@@ -46,6 +46,7 @@ const ESTADOS_RECHAZO = new Set([400, 401, 403, 404]);
 export default function ReportarUbicacionScreen() {
   const params = useLocalSearchParams<{ viajeId?: string }>();
   const { usuario } = useSesion();
+  const { mostrar } = useToast();
   const rolId = Number(usuario?.rolId ?? usuario?.rol?.id);
   const [viajes, setViajes] = useState<Viaje[]>([]);
   const [viajeId, setViajeId] = useState<number | null>(
@@ -82,16 +83,17 @@ export default function ReportarUbicacionScreen() {
       });
       setViajes(activos);
       if (params.viajeId && !activos.some((viaje) => viaje.id === Number(params.viajeId))) {
-        Alert.alert('Aviso', 'El viaje indicado ya no tiene un vehículo asignado.');
+        mostrar('El viaje indicado ya no tiene un vehículo asignado.', { tipo: 'advertencia' });
         setViajeId(null);
       }
     } catch (error) {
-      console.error('Error al cargar viajes activos:', mensajeDeError(error, 'No se pudo reportar la ubicación.'));
-      Alert.alert('Error', mensajeDeError(error, 'No se pudo reportar la ubicación.'));
+      const mensaje = mensajeDeError(error, 'No se pudieron cargar tus viajes activos.');
+      console.error('Error al cargar viajes activos:', mensaje);
+      mostrar(mensaje, { tipo: 'error' });
     } finally {
       setCargando(false);
     }
-  }, [params.viajeId]);
+  }, [mostrar, params.viajeId]);
 
   useEffect(() => {
     void Promise.resolve().then(cargar);
@@ -159,7 +161,7 @@ export default function ReportarUbicacionScreen() {
   const reportar = useCallback(
     async (latitud: number, longitud: number, velocidad: number | null) => {
       if (!viaje?.vehiculo?.id) {
-        Alert.alert('Sin vehículo', 'Selecciona un viaje con vehículo asignado.');
+        mostrar('Selecciona un viaje con vehículo asignado.', { tipo: 'advertencia' });
         return false;
       }
       const estadoId =
@@ -189,10 +191,9 @@ export default function ReportarUbicacionScreen() {
          */
         if (resultado.offline) {
           if (!monitoreandoRef.current) {
-            Alert.alert(
-              'Sin conexión',
-              'La ubicación quedó guardada y se enviará cuando vuelva la red.',
-            );
+            mostrar('Sin conexión: la ubicación quedó guardada y se enviará cuando vuelva la red.', {
+              tipo: 'info',
+            });
           }
           return true;
         }
@@ -212,36 +213,38 @@ export default function ReportarUbicacionScreen() {
           ESTADOS_RECHAZO.has(estado)
         ) {
           detenerMonitoreo();
-          Alert.alert(
-            'Monitoreo detenido',
-            `${mensajeDeError(error, 'No se pudo reportar la ubicación.')}\nDejamos de enviar tu ubicación para este viaje.`,
+          mostrar(
+            `Monitoreo detenido: ${mensajeDeError(error, 'No se pudo reportar la ubicación.')} Dejamos de enviar tu ubicación para este viaje.`,
+            { tipo: 'error', duracion: 6000 },
           );
           return false;
         }
         console.warn('Error al reportar ubicación:', mensajeDeError(error, 'No se pudo reportar la ubicación.'));
-        if (!monitoreandoRef.current) Alert.alert('Error', mensajeDeError(error, 'No se pudo reportar la ubicación.'));
+        if (!monitoreandoRef.current) {
+          mostrar(mensajeDeError(error, 'No se pudo reportar la ubicación.'), { tipo: 'error' });
+        }
         return false;
       } finally {
         setEnviando(false);
       }
     },
-    [detenerMonitoreo, viaje],
+    [detenerMonitoreo, mostrar, viaje],
   );
 
   const reportarUnaVez = async () => {
     if (rolId !== ROLES.CONDUCTOR) {
-      Alert.alert('Rol no permitido', 'Sólo un conductor puede reportar ubicación.');
+      mostrar('Solo un conductor puede reportar ubicación.', { tipo: 'error' });
       return;
     }
     try {
       const permiso = await Location.requestForegroundPermissionsAsync();
       if (permiso.status !== 'granted') {
-        Alert.alert('Permiso denegado', 'Debes permitir el uso de la ubicación.');
+        mostrar('Debes permitir el uso de la ubicación.', { tipo: 'advertencia' });
         return;
       }
       const activos = await Location.hasServicesEnabledAsync();
       if (!activos) {
-        Alert.alert('Ubicación desactivada', 'Activa el GPS del dispositivo.');
+        mostrar('Ubicación desactivada: activa el GPS del dispositivo.', { tipo: 'advertencia' });
         return;
       }
       const posicion = await Location.getCurrentPositionAsync({
@@ -252,15 +255,15 @@ export default function ReportarUbicacionScreen() {
         posicion.coords.longitude,
         posicion.coords.speed,
       );
-      if (ok) Alert.alert('Listo', 'Tu coordenada real fue reportada.');
+      if (ok) mostrar('Tu ubicación fue reportada.', { tipo: 'exito' });
     } catch (error) {
-      Alert.alert('Error', mensajeDeError(error, 'No se pudo reportar la ubicación.'));
+      mostrar(mensajeDeError(error, 'No se pudo reportar la ubicación.'), { tipo: 'error' });
     }
   };
 
   const alternarMonitoreo = async () => {
     if (rolId !== ROLES.CONDUCTOR) {
-      Alert.alert('Rol no permitido', 'Sólo un conductor puede reportar ubicación.');
+      mostrar('Solo un conductor puede reportar ubicación.', { tipo: 'error' });
       return;
     }
     if (monitoreando) {
@@ -270,12 +273,12 @@ export default function ReportarUbicacionScreen() {
     try {
       const permiso = await Location.requestForegroundPermissionsAsync();
       if (permiso.status !== 'granted') {
-        Alert.alert('Permiso denegado', 'Debes permitir el uso de la ubicación.');
+        mostrar('Debes permitir el uso de la ubicación.', { tipo: 'advertencia' });
         return;
       }
       const activos = await Location.hasServicesEnabledAsync();
       if (!activos) {
-        Alert.alert('Ubicación desactivada', 'Activa el GPS del dispositivo.');
+        mostrar('Ubicación desactivada: activa el GPS del dispositivo.', { tipo: 'advertencia' });
         return;
       }
       monitoreandoRef.current = true;
@@ -294,27 +297,27 @@ export default function ReportarUbicacionScreen() {
         },
       );
       setMonitoreando(true);
-      Alert.alert('Monitoreo activo', 'Reportaremos tu coordenada cada 10 segundos.');
+      mostrar('Monitoreo activo: reportaremos tu ubicación cada 10 segundos.', { tipo: 'exito' });
     } catch (error) {
       detenerMonitoreo();
-      Alert.alert('Error', mensajeDeError(error, 'No se pudo reportar la ubicación.'));
+      mostrar(mensajeDeError(error, 'No se pudo reportar la ubicación.'), { tipo: 'error' });
     }
   };
 
   const alternarFondo = async () => {
     if (rolId !== ROLES.CONDUCTOR) {
-      Alert.alert('Rol no permitido', 'Sólo un conductor puede reportar ubicación.');
+      mostrar('Solo un conductor puede reportar ubicación.', { tipo: 'error' });
       return;
     }
     if (!viaje?.vehiculo?.id) {
-      Alert.alert('Sin vehículo', 'Selecciona un viaje con vehículo asignado.');
+      mostrar('Selecciona un viaje con vehículo asignado.', { tipo: 'advertencia' });
       return;
     }
     try {
       if (fondoActivo) {
         await detenerGpsFondo();
         setFondoActivo(false);
-        Alert.alert('GPS en segundo plano detenido', 'Dejamos de reportar la posición.');
+        mostrar('GPS en segundo plano detenido: dejamos de reportar tu ubicación.', { tipo: 'info' });
         return;
       }
       const estadoId =
@@ -327,19 +330,17 @@ export default function ReportarUbicacionScreen() {
         estadoId,
       );
       if (!iniciado) {
-        Alert.alert(
-          'Permiso denegado',
-          'Debes permitir la ubicación en segundo plano para usar esta opción.',
-        );
+        mostrar('Debes permitir la ubicación en segundo plano para usar esta opción.', {
+          tipo: 'advertencia',
+        });
         return;
       }
       setFondoActivo(true);
-      Alert.alert(
-        'GPS en segundo plano activo',
-        'Reportaremos tu coordenada aunque salgas de la pantalla.',
-      );
+      mostrar('GPS en segundo plano activo: reportaremos tu ubicación aunque salgas de la pantalla.', {
+        tipo: 'exito',
+      });
     } catch (error) {
-      Alert.alert('Error', mensajeDeError(error, 'No se pudo reportar la ubicación.'));
+      mostrar(mensajeDeError(error, 'No se pudo reportar la ubicación.'), { tipo: 'error' });
     }
   };
 
