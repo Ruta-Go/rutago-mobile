@@ -73,6 +73,35 @@ function emitirResultados(resultados: ResultadoElementoSincronizacion[]): void {
   });
 }
 
+export type EstadoSincronizacion = {
+  sincronizando: boolean;
+  pendientes: number;
+};
+
+type SuscriptorEstado = (estado: EstadoSincronizacion) => void;
+
+const suscriptoresEstado = new Set<SuscriptorEstado>();
+
+/** Avisa cuándo empieza y termina el envío de pendientes, para el aviso de conexión. */
+export function suscribirEstadoSincronizacion(
+  suscriptor: SuscriptorEstado,
+): () => void {
+  suscriptoresEstado.add(suscriptor);
+  return () => {
+    suscriptoresEstado.delete(suscriptor);
+  };
+}
+
+function emitirEstado(estado: EstadoSincronizacion): void {
+  suscriptoresEstado.forEach((suscriptor) => {
+    try {
+      suscriptor(estado);
+    } catch (error) {
+      console.warn("[offline] un suscriptor del estado de sincronización falló", error);
+    }
+  });
+}
+
 function mensajeDelServidor(error: unknown): string | undefined {
   const respuesta = (error as AxiosError<{ message?: string; error?: string }>)
     ?.response;
@@ -158,6 +187,7 @@ export async function sincronizarCola(): Promise<ResultadoSincronizacion> {
     if (cola.length === 0) {
       return { enviadas: 0, descartadas: 0, quedan: 0 };
     }
+    emitirEstado({ sincronizando: true, pendientes: cola.length });
 
     let enviadas = 0;
     let descartadas = 0;
@@ -215,6 +245,7 @@ export async function sincronizarCola(): Promise<ResultadoSincronizacion> {
     }
 
     await escribirCola(quedan);
+    emitirEstado({ sincronizando: false, pendientes: quedan.length });
     emitirResultados(resultados);
     return { enviadas, descartadas, quedan: quedan.length };
   } finally {

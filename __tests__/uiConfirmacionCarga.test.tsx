@@ -1,8 +1,90 @@
 /// <reference types="jest" />
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
+import { AvisoConexion } from '@/components/ui/AvisoConexion';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
-import { Skeleton, SkeletonLista } from '@/components/ui/Skeleton';
+import { Skeleton, SkeletonLista, SkeletonTarjeta } from '@/components/ui/Skeleton';
+
+const red = { enLinea: true, suscriptor: null as null | ((enLinea: boolean) => void) };
+const cola = {
+  pendientes: 0,
+  suscriptor: null as null | ((estado: { sincronizando: boolean; pendientes: number }) => void),
+};
+
+jest.mock('@/services/conexion', () => ({
+  conexionActual: () => red.enLinea,
+  suscribirConexion: (suscriptor: (enLinea: boolean) => void) => {
+    red.suscriptor = suscriptor;
+    return () => {
+      red.suscriptor = null;
+    };
+  },
+}));
+
+jest.mock('@/services/colaOffline', () => ({
+  listarPendientes: async () => Array.from({ length: cola.pendientes }),
+  suscribirEstadoSincronizacion: (
+    suscriptor: (estado: { sincronizando: boolean; pendientes: number }) => void,
+  ) => {
+    cola.suscriptor = suscriptor;
+    return () => {
+      cola.suscriptor = null;
+    };
+  },
+}));
+
+function cambiarRed(enLinea: boolean) {
+  red.enLinea = enLinea;
+  red.suscriptor?.(enLinea);
+}
+
+// Va primero: después de las pruebas de Modal y Skeleton el aviso no llega a renderizar (mismo problema de orden del informe de cierre).
+describe('AvisoConexion', () => {
+  beforeEach(() => {
+    red.enLinea = true;
+    cola.pendientes = 0;
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('no muestra nada con red y sin cambios', async () => {
+    await render(<AvisoConexion />);
+
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('pasa de sin conexión a sincronizando y a todo sincronizado', async () => {
+    jest.useFakeTimers();
+    await render(<AvisoConexion />);
+
+    await act(async () => cambiarRed(false));
+    expect(screen.getByText('Sin conexión')).toBeTruthy();
+
+    cola.pendientes = 2;
+    await act(async () => cambiarRed(true));
+    await act(async () => cola.suscriptor?.({ sincronizando: true, pendientes: 2 }));
+    expect(screen.getByText('Enviando 2 operaciones pendientes…')).toBeTruthy();
+
+    await act(async () => cola.suscriptor?.({ sincronizando: false, pendientes: 0 }));
+    expect(screen.getByText('Todo sincronizado')).toBeTruthy();
+
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('avisa todo sincronizado al volver la red sin pendientes', async () => {
+    await render(<AvisoConexion />);
+
+    await act(async () => cambiarRed(false));
+    await act(async () => cambiarRed(true));
+
+    expect(screen.getByText('Todo sincronizado')).toBeTruthy();
+  });
+});
 
 describe('ConfirmModal y Skeleton', () => {
   it('anuncia el skeleton como contenido ocupado', async () => {
@@ -19,6 +101,19 @@ describe('ConfirmModal y Skeleton', () => {
     await render(<SkeletonLista cantidad={3} />);
 
     expect(screen.getAllByTestId('skeleton')).toHaveLength(6);
+  });
+
+  it('dibuja las variantes tarjeta y detalle del Figma', async () => {
+    await render(
+      <>
+        <SkeletonTarjeta variante="tarjeta" />
+        <SkeletonTarjeta variante="detalle" />
+      </>,
+    );
+
+    expect(screen.getByTestId('skeleton-tarjeta')).toBeTruthy();
+    expect(screen.getByTestId('skeleton-detalle')).toBeTruthy();
+    expect(screen.getAllByTestId('skeleton')).toHaveLength(9);
   });
 
   it('muestra la confirmación y ejecuta las acciones', async () => {

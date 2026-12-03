@@ -7,7 +7,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { BloqueoBiometrico } from '@/components/seguridad/BloqueoBiometrico';
-import { ToastProvider } from '@/components/ui';
+import { AvisoConexion, ToastProvider } from '@/components/ui';
 import { ROLES } from '@/constants/roles';
 import { Colores } from '@/constants/tema';
 import { SesionProvider, useSesion } from '@/hooks/useSesion';
@@ -92,6 +92,7 @@ export default function RootLayout() {
           <GestorNotificaciones />
           <View style={styles.contenedorAplicacion}>
             <View style={styles.franjaIdentidad} />
+            <AvisoConexion />
             {!fuentesListas && !errorFuentes ? (
               <View style={styles.cargando}>
                 <ActivityIndicator size="large" color={Colores.primario} />

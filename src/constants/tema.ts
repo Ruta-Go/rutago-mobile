@@ -24,14 +24,22 @@ export const Colores = {
   fondoAlterno: '#FFFFFF',
 
   exito: '#087A35',
+  exitoSuave: '#DCFCE7',
+  exitoTexto: '#166534',
   error: '#DC2626',
   errorSuave: '#FEE2E2',
 
   advertencia: '#FFD900',
   advertenciaSuave: '#FFF9CC',
 
-  info: '#087A35',
-  infoSuave: '#E7F4EC',
+  /** Naranja, azul y verde claro del aviso de conexión del Figma (tomados de la captura). */
+  alerta: '#C2410C',
+  alertaSuave: '#FFEDD5',
+  alertaTexto: '#9A3412',
+
+  info: '#2563EB',
+  infoSuave: '#DBEAFE',
+  infoTexto: '#1D4ED8',
 
   blanco: '#FFFFFF',
   negro: '#111827',

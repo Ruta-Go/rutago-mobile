@@ -233,6 +233,7 @@ export default function ListaGestion({ recursoFijo }: { recursoFijo?: string }) 
             : ''
         }
         textoConfirmar="Eliminar"
+        varianteConfirmar="peligro"
         cargando={eliminando != null}
         onCerrar={() => setItemAEliminar(null)}
         onConfirmar={() => void eliminarConfirmado()}
