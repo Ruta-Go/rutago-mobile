@@ -163,6 +163,6 @@ describe('usePerfil', () => {
       await result.current.guardarLicencia.mutateAsync('B2');
     });
 
-    expect(result.current.perfil?.conductor?.licenciaConducir).toBe('B2');
+    await waitFor(() => expect(result.current.perfil?.conductor?.licenciaConducir).toBe('B2'));
   });
 });

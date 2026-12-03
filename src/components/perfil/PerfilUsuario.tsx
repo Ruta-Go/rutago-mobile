@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
@@ -16,7 +14,7 @@ import {
   OPCIONES_ESTADO_CONDUCTOR,
   NOMBRES_ESTADO_CONDUCTOR,
 } from '@/constants/estados';
-import { Input } from '@/components/ui';
+import { ConfirmModal, Input, useToast } from '@/components/ui';
 import { ROLES, nombreRol } from '@/constants/roles';
 import { usePerfil } from '@/hooks/usePerfil';
 import { useSesion } from '@/hooks/useSesion';
@@ -28,8 +26,26 @@ import {
 } from '@/utils/validacion';
 import { mensajeDeError } from '@/utils/mensajes';
 
+type Campo =
+  | 'nombres'
+  | 'apellidos'
+  | 'correo'
+  | 'telefono'
+  | 'direccion'
+  | 'numeroDocumento'
+  | 'fechaNacimiento'
+  | 'licencia'
+  | 'contrasenaActual'
+  | 'nuevaContrasena'
+  | 'confirmarContrasena';
+
+type Errores = Partial<Record<Campo, string>>;
+
 export default function PerfilUsuario() {
   const { usuario, refrescarSesion, cerrarSesion } = useSesion();
+  const { mostrar } = useToast();
+  const [errores, setErrores] = useState<Errores>({});
+  const [confirmarSalida, setConfirmarSalida] = useState(false);
   const datosPerfil = usePerfil();
   const { perfil, cargando, error } = datosPerfil;
   const guardando = [
@@ -68,19 +84,41 @@ export default function PerfilUsuario() {
   }
 
   useEffect(() => {
-    if (error) Alert.alert('Error', mensajeDeError(error));
-  }, [error]);
+    if (error) mostrar(mensajeDeError(error), { tipo: 'error' });
+  }, [error, mostrar]);
+
+  /** Valida un grupo de campos: deja sus errores bajo cada uno y dice si se puede enviar. */
+  const validar = (campos: Campo[], encontrados: Errores): boolean => {
+    setErrores((anteriores) => {
+      const siguientes = { ...anteriores };
+      campos.forEach((campo) => {
+        delete siguientes[campo];
+      });
+      return { ...siguientes, ...encontrados };
+    });
+    return Object.keys(encontrados).length === 0;
+  };
+
+  /** Al escribir en un campo se quita su error. */
+  const alCambiar = (campo: Campo, asignar: (valor: string) => void) => (valor: string) => {
+    asignar(valor);
+    if (errores[campo]) {
+      setErrores((anteriores) => {
+        const siguientes = { ...anteriores };
+        delete siguientes[campo];
+        return siguientes;
+      });
+    }
+  };
 
   const guardar = async () => {
     if (guardando) return;
-    if (!nombres.trim() || !apellidos.trim() || !correo.trim()) {
-      Alert.alert('Datos incompletos', 'Completa nombres, apellidos y correo.');
-      return;
-    }
-    if (!esCorreoValido(correo)) {
-      Alert.alert('Correo inválido', 'Ingresa un correo electrónico válido.');
-      return;
-    }
+    const encontrados: Errores = {};
+    if (!nombres.trim()) encontrados.nombres = 'Ingresa tus nombres.';
+    if (!apellidos.trim()) encontrados.apellidos = 'Ingresa tus apellidos.';
+    if (!correo.trim()) encontrados.correo = 'Ingresa tu correo.';
+    else if (!esCorreoValido(correo)) encontrados.correo = 'Ingresa un correo electrónico válido.';
+    if (!validar(['nombres', 'apellidos', 'correo'], encontrados)) return;
 
     try {
       const datos = await datosPerfil.guardarDatos.mutateAsync({
@@ -90,28 +128,27 @@ export default function PerfilUsuario() {
       });
       await guardarUsuarioSesion(datos);
       await refrescarSesion();
-      Alert.alert('Listo', 'Tus datos personales se actualizaron.');
+      mostrar('Tus datos personales se actualizaron.', { tipo: 'exito' });
     } catch (error) {
-      Alert.alert('Error', mensajeDeError(error));
+      mostrar(mensajeDeError(error), { tipo: 'error' });
     }
   };
 
   const guardarLicencia = async () => {
-    if (licencia.length > 50) {
-      Alert.alert('Dato inválido', 'La licencia no puede exceder 50 caracteres.');
-      return;
-    }
+    const encontrados: Errores = {};
+    if (licencia.length > 50) encontrados.licencia = 'La licencia no puede exceder 50 caracteres.';
+    if (!validar(['licencia'], encontrados)) return;
     try {
       await datosPerfil.guardarLicencia.mutateAsync(licencia.trim());
-      Alert.alert('Listo', 'Tu licencia se actualizó.');
+      mostrar('Tu licencia se actualizó.', { tipo: 'exito' });
     } catch (error) {
-      Alert.alert('Error', mensajeDeError(error));
+      mostrar(mensajeDeError(error), { tipo: 'error' });
     }
   };
 
   const cambiarEstadoConductor = async (estadoId: number) => {
     if (!perfil?.conductor?.id) {
-      Alert.alert('Error', 'No se encontró tu perfil de conductor.');
+      mostrar('No se encontró tu perfil de conductor.', { tipo: 'error' });
       return;
     }
     try {
@@ -120,25 +157,21 @@ export default function PerfilUsuario() {
         estadoId,
       });
       setEstadoConductorId(datos?.estado?.id ?? estadoId);
-      Alert.alert('Listo', 'Tu estado se actualizó.');
+      mostrar('Tu estado se actualizó.', { tipo: 'exito' });
     } catch (error) {
-      Alert.alert('Error', mensajeDeError(error));
+      mostrar(mensajeDeError(error), { tipo: 'error' });
     }
   };
 
   const guardarPerfilPasajero = async () => {
-    if (numeroDocumento.length > 50 || telefono.length > 30 || direccion.length > 300) {
-      Alert.alert(
-        'Datos inválidos',
-        'Revisa la longitud del documento, teléfono y dirección.',
-      );
-      return;
+    const encontrados: Errores = {};
+    if (telefono.length > 30) encontrados.telefono = 'Máximo 30 caracteres.';
+    if (direccion.length > 300) encontrados.direccion = 'Máximo 300 caracteres.';
+    if (numeroDocumento.length > 50) encontrados.numeroDocumento = 'Máximo 50 caracteres.';
+    if (fechaNacimiento && !/^\d{4}-\d{2}-\d{2}$/.test(fechaNacimiento)) {
+      encontrados.fechaNacimiento = 'Usa el formato AAAA-MM-DD.';
     }
-    if (
-      fechaNacimiento &&
-      !/^\d{4}-\d{2}-\d{2}$/.test(fechaNacimiento)
-    ) {
-      Alert.alert('Fecha inválida', 'Usa el formato AAAA-MM-DD.');
+    if (!validar(['telefono', 'direccion', 'numeroDocumento', 'fechaNacimiento'], encontrados)) {
       return;
     }
 
@@ -149,28 +182,22 @@ export default function PerfilUsuario() {
         ...(numeroDocumento.trim() ? { numeroDocumento: numeroDocumento.trim() } : {}),
         ...(fechaNacimiento ? { fechaNacimiento } : {}),
       });
-      Alert.alert('Listo', 'Tus datos de pasajero se actualizaron.');
+      mostrar('Tus datos de pasajero se actualizaron.', { tipo: 'exito' });
     } catch (error) {
-      Alert.alert('Error', mensajeDeError(error));
+      mostrar(mensajeDeError(error), { tipo: 'error' });
     }
   };
 
   const cambiarContrasena = async () => {
     if (guardando) return;
-    if (!contrasenaActual || !nuevaContrasena) {
-      Alert.alert(
-        'Datos incompletos',
-        'Ingresa tu contraseña actual y la nueva.',
-      );
-      return;
+    const encontrados: Errores = {};
+    if (!contrasenaActual) encontrados.contrasenaActual = 'Ingresa tu contraseña actual.';
+    if (!nuevaContrasena) encontrados.nuevaContrasena = 'Ingresa la nueva contraseña.';
+    else if (validarPassword(nuevaContrasena)) encontrados.nuevaContrasena = MENSAJE_PASSWORD;
+    else if (nuevaContrasena !== confirmarContrasena) {
+      encontrados.confirmarContrasena = 'No coincide con la nueva contraseña.';
     }
-    const mensajePassword = validarPassword(nuevaContrasena);
-    if (mensajePassword) {
-      Alert.alert('Contraseña insegura', MENSAJE_PASSWORD);
-      return;
-    }
-    if (nuevaContrasena !== confirmarContrasena) {
-      Alert.alert('Error', 'La nueva contraseña y la confirmación no coinciden.');
+    if (!validar(['contrasenaActual', 'nuevaContrasena', 'confirmarContrasena'], encontrados)) {
       return;
     }
 
@@ -179,12 +206,12 @@ export default function PerfilUsuario() {
         actual: contrasenaActual,
         nueva: nuevaContrasena,
       });
-      Alert.alert('Listo', mensaje ?? 'Contraseña actualizada.');
+      mostrar(mensaje ?? 'Contraseña actualizada.', { tipo: 'exito' });
       setContrasenaActual('');
       setNuevaContrasena('');
       setConfirmarContrasena('');
     } catch (error) {
-      Alert.alert('Error', mensajeDeError(error));
+      mostrar(mensajeDeError(error), { tipo: 'error' });
     }
   };
 
@@ -250,27 +277,33 @@ export default function PerfilUsuario() {
 
             <Text style={styles.subtitulo}>Datos personales</Text>
             <View style={styles.tarjeta}>
-              <Text style={styles.etiqueta}>Nombres</Text>
-              <TextInput
-                style={styles.input}
+              <Input
+                etiqueta="Nombres"
+                requerido
                 value={nombres}
-                onChangeText={setNombres}
+                onChangeText={alCambiar('nombres', setNombres)}
+                error={errores.nombres}
                 autoCapitalize="words"
+                contenedorStyle={styles.campo}
               />
-              <Text style={styles.etiqueta}>Apellidos</Text>
-              <TextInput
-                style={styles.input}
+              <Input
+                etiqueta="Apellidos"
+                requerido
                 value={apellidos}
-                onChangeText={setApellidos}
+                onChangeText={alCambiar('apellidos', setApellidos)}
+                error={errores.apellidos}
                 autoCapitalize="words"
+                contenedorStyle={styles.campo}
               />
-              <Text style={styles.etiqueta}>Correo</Text>
-              <TextInput
-                style={styles.input}
+              <Input
+                etiqueta="Correo"
+                requerido
                 value={correo}
-                onChangeText={setCorreo}
+                onChangeText={alCambiar('correo', setCorreo)}
+                error={errores.correo}
                 autoCapitalize="none"
                 keyboardType="email-address"
+                contenedorStyle={styles.campo}
               />
               <Pressable
                 style={[styles.boton, guardando && styles.botonDeshabilitado]}
@@ -288,37 +321,40 @@ export default function PerfilUsuario() {
               <>
                 <Text style={styles.subtitulo}>Datos de pasajero</Text>
                 <View style={styles.tarjeta}>
-                  <Text style={styles.etiqueta}>Teléfono</Text>
-                  <TextInput
-                    style={styles.input}
+                  <Input
+                    etiqueta="Teléfono"
                     value={telefono}
-                    onChangeText={setTelefono}
+                    onChangeText={alCambiar('telefono', setTelefono)}
+                    error={errores.telefono}
                     keyboardType="phone-pad"
                     maxLength={30}
+                    contenedorStyle={styles.campo}
                   />
-                  <Text style={styles.etiqueta}>Dirección</Text>
-                  <TextInput
-                    style={styles.input}
+                  <Input
+                    etiqueta="Dirección"
                     value={direccion}
-                    onChangeText={setDireccion}
+                    onChangeText={alCambiar('direccion', setDireccion)}
+                    error={errores.direccion}
                     maxLength={300}
+                    contenedorStyle={styles.campo}
                   />
-                  <Text style={styles.etiqueta}>Número de documento</Text>
-                  <TextInput
-                    style={styles.input}
+                  <Input
+                    etiqueta="Número de documento"
                     value={numeroDocumento}
-                    onChangeText={setNumeroDocumento}
+                    onChangeText={alCambiar('numeroDocumento', setNumeroDocumento)}
+                    error={errores.numeroDocumento}
                     maxLength={50}
+                    contenedorStyle={styles.campo}
                   />
-                  <Text style={styles.etiqueta}>Fecha de nacimiento (AAAA-MM-DD)</Text>
-                  <TextInput
-                    style={styles.input}
+                  <Input
+                    etiqueta="Fecha de nacimiento (AAAA-MM-DD)"
                     value={fechaNacimiento}
-                    onChangeText={setFechaNacimiento}
+                    onChangeText={alCambiar('fechaNacimiento', setFechaNacimiento)}
+                    error={errores.fechaNacimiento}
                     placeholder="1995-05-20"
-                    placeholderTextColor="#9CA3AF"
                     keyboardType="numbers-and-punctuation"
                     maxLength={10}
+                    contenedorStyle={styles.campo}
                   />
                   <Pressable
                     style={[styles.boton, guardando && styles.botonDeshabilitado]}
@@ -338,12 +374,13 @@ export default function PerfilUsuario() {
               <>
                 <Text style={styles.subtitulo}>Datos de conductor</Text>
                 <View style={styles.tarjeta}>
-                  <Text style={styles.etiqueta}>Licencia de conducción</Text>
-                  <TextInput
-                    style={styles.input}
+                  <Input
+                    etiqueta="Licencia de conducción"
                     value={licencia}
-                    onChangeText={setLicencia}
+                    onChangeText={alCambiar('licencia', setLicencia)}
+                    error={errores.licencia}
                     maxLength={50}
+                    contenedorStyle={styles.campo}
                   />
                   <Pressable
                     style={[styles.boton, guardando && styles.botonDeshabilitado]}
@@ -384,7 +421,8 @@ export default function PerfilUsuario() {
                 etiqueta="Contraseña actual"
                 esContrasena
                 value={contrasenaActual}
-                onChangeText={setContrasenaActual}
+                onChangeText={alCambiar('contrasenaActual', setContrasenaActual)}
+                error={errores.contrasenaActual}
                 autoCapitalize="none"
                 autoComplete="current-password"
                 contenedorStyle={styles.campo}
@@ -393,7 +431,8 @@ export default function PerfilUsuario() {
                 etiqueta="Nueva contraseña"
                 esContrasena
                 value={nuevaContrasena}
-                onChangeText={setNuevaContrasena}
+                onChangeText={alCambiar('nuevaContrasena', setNuevaContrasena)}
+                error={errores.nuevaContrasena}
                 autoCapitalize="none"
                 autoComplete="new-password"
                 ayuda={MENSAJE_PASSWORD}
@@ -403,7 +442,8 @@ export default function PerfilUsuario() {
                 etiqueta="Confirmar nueva contraseña"
                 esContrasena
                 value={confirmarContrasena}
-                onChangeText={setConfirmarContrasena}
+                onChangeText={alCambiar('confirmarContrasena', setConfirmarContrasena)}
+                error={errores.confirmarContrasena}
                 autoCapitalize="none"
                 autoComplete="new-password"
                 contenedorStyle={styles.campo}
@@ -426,10 +466,22 @@ export default function PerfilUsuario() {
           testID="boton-cerrar-sesion"
           accessibilityRole="button"
           style={({ pressed }) => [styles.cerrarSesion, pressed && styles.botonDeshabilitado]}
-          onPress={() => void cerrarSesion()}>
+          onPress={() => setConfirmarSalida(true)}>
           <Text style={styles.cerrarSesionTexto}>Cerrar sesión</Text>
         </Pressable>
       </ScrollView>
+
+      <ConfirmModal
+        visible={confirmarSalida}
+        titulo="¿Cerrar sesión?"
+        mensaje="Volverás a la pantalla de inicio de sesión."
+        textoConfirmar="Salir"
+        onCerrar={() => setConfirmarSalida(false)}
+        onConfirmar={() => {
+          setConfirmarSalida(false);
+          void cerrarSesion();
+        }}
+      />
     </>
   );
 }
@@ -469,15 +521,6 @@ const styles = StyleSheet.create({
   },
   valor: { color: '#374151', fontSize: 15, marginBottom: 8 },
   campo: { marginBottom: 12 },
-  input: {
-    height: 48,
-    borderWidth: 1,
-    borderColor: '#D1D5DB',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    color: '#202936',
-    marginBottom: 10,
-  },
   boton: {
     backgroundColor: '#087A35',
     borderRadius: 10,
