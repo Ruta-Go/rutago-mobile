@@ -27,40 +27,9 @@ import {
   idEstado,
   nombreEstado,
   tituloRuta,
+  trazoDeRuta,
 } from '@/utils/viajes';
 import { mensajeDeError } from '@/utils/mensajes';
-
-function trazoDeRuta(geometria?: string | null): PuntoMapa[] {
-  if (!geometria) return [];
-  try {
-    const parsed = JSON.parse(geometria) as {
-      type?: string;
-      coordinates?: unknown;
-      geometry?: { coordinates?: unknown };
-    };
-    const coordenadas =
-      parsed.type === 'Feature'
-        ? parsed.geometry?.coordinates
-        : parsed.coordinates;
-    if (!Array.isArray(coordenadas)) return [];
-    return coordenadas
-      .filter(
-        (punto): punto is [unknown, unknown] =>
-          Array.isArray(punto) && punto.length >= 2,
-      )
-      .map(([longitud, latitud]) => ({
-        latitud: Number(latitud),
-        longitud: Number(longitud),
-        tipo: 'ruta' as const,
-      }))
-      .filter(
-        (punto) =>
-          Number.isFinite(punto.latitud) && Number.isFinite(punto.longitud),
-      );
-  } catch {
-    return [];
-  }
-}
 
 type UbicacionEnVivo = {
   viajeId?: number | null;
@@ -329,11 +298,18 @@ export default function ListaMisViajes({
                         <MapaIntegrado
                           puntos={puntosMapa}
                           trazo={trazo}
+                          inicio={viaje.ruta?.origen?.nombre}
+                          fin={viaje.ruta?.destino?.nombre}
                           altura={220}
                         />
                       </>
                     ) : trazo.length > 0 ? (
-                      <MapaIntegrado trazo={trazo} altura={220} />
+                      <MapaIntegrado
+                        trazo={trazo}
+                        inicio={viaje.ruta?.origen?.nombre}
+                        fin={viaje.ruta?.destino?.nombre}
+                        altura={220}
+                      />
                     ) : (
                       <>
                         <Text style={styles.ubicacionDato}>
@@ -342,6 +318,15 @@ export default function ListaMisViajes({
                         <MapaIntegrado altura={180} />
                       </>
                     )}
+                  </View>
+                ) : trazo.length > 0 ? (
+                  <View style={styles.ubicacion}>
+                    <MapaIntegrado
+                      trazo={trazo}
+                      inicio={viaje.ruta?.origen?.nombre}
+                      fin={viaje.ruta?.destino?.nombre}
+                      altura={220}
+                    />
                   </View>
                 ) : null}
 
