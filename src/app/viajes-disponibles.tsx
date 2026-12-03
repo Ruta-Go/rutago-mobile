@@ -150,7 +150,7 @@ export default function ViajesDisponiblesScreen() {
         ))}
 
         {cargando && (
-          <SkeletonLista variante="tarjeta" cantidad={3} />
+          <SkeletonLista variante="tarjeta" cantidad={3} separacion={20} />
         )}
 
         {!cargando && visibles.length === 0 && (

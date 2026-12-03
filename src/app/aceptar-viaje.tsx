@@ -105,7 +105,7 @@ export default function AceptarViajeScreen() {
         </Text>
 
         {cargando ? (
-          <SkeletonLista variante="detalle" cantidad={2} />
+          <SkeletonLista variante="detalle" cantidad={2} separacion={24} />
         ) : (
           <>
             {viaje && (

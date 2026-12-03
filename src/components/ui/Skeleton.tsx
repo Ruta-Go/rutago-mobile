@@ -17,6 +17,8 @@ export type SkeletonProps = {
   estilo?: StyleProp<ViewStyle>;
 };
 
+const OPACIDAD_MINIMA = 0.6;
+
 /** Bloque de carga anunciado como ocupado, sin fingir datos reales. */
 export function Skeleton({
   ancho = '100%',
@@ -25,7 +27,7 @@ export function Skeleton({
   etiqueta = 'Cargando contenido',
   estilo,
 }: SkeletonProps) {
-  const [opacidad] = useState(() => new Animated.Value(0.45));
+  const [opacidad] = useState(() => new Animated.Value(OPACIDAD_MINIMA));
 
   useEffect(() => {
     const pulso = Animated.loop(
@@ -36,7 +38,7 @@ export function Skeleton({
           useNativeDriver: true,
         }),
         Animated.timing(opacidad, {
-          toValue: 0.45,
+          toValue: OPACIDAD_MINIMA,
           duration: 650,
           useNativeDriver: true,
         }),
@@ -92,16 +94,21 @@ export function SkeletonTarjeta({ variante = 'lista' }: { variante?: VarianteSke
   );
 }
 
-/** Varias tarjetas de carga: útiles para listas sin datos previos. */
+/**
+ * Varias tarjetas de carga: útiles para listas sin datos previos.
+ * `separacion` debe igualar el margen superior del contenido real para que no salte al cargar.
+ */
 export function SkeletonLista({
   cantidad = 3,
   variante = 'lista',
+  separacion = 0,
 }: {
   cantidad?: number;
   variante?: VarianteSkeleton;
+  separacion?: number;
 }) {
   return (
-    <View testID="skeleton-lista" style={styles.lista}>
+    <View testID="skeleton-lista" style={[styles.lista, { marginTop: separacion }]}>
       {Array.from({ length: cantidad }, (_, indice) => (
         <SkeletonTarjeta key={indice} variante={variante} />
       ))}
@@ -115,7 +122,7 @@ const styles = StyleSheet.create({
   },
   relleno: {
     flex: 1,
-    backgroundColor: Colores.bordeSuave,
+    backgroundColor: Colores.borde,
   },
   lista: {
     gap: Espacios.md,

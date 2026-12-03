@@ -134,7 +134,7 @@ export default function CrearViajeScreen() {
         </Text>
 
         {cargando ? (
-          <SkeletonLista variante="lista" cantidad={3} />
+          <SkeletonLista variante="lista" cantidad={3} separacion={28} />
         ) : (
           <>
             <Text style={styles.subtitulo}>1. Ruta</Text>

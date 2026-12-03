@@ -104,7 +104,7 @@ export default function PanelGestionScreen() {
         <EncabezadoPestana titulo="Panel de gestión" subtitulo={nombreRol(rolId)} />
 
         {cargando ? (
-          <SkeletonLista variante="lista" cantidad={4} />
+          <SkeletonLista variante="tarjeta" cantidad={4} separacion={26} />
         ) : (
           <View style={styles.rejilla}>
             {modulos.map((modulo) => (

@@ -170,10 +170,7 @@ export default function ListaGestion({ recursoFijo }: { recursoFijo?: string }) 
         )}
 
         {cargando ? (
-          <View style={styles.cargando}>
-            <SkeletonLista cantidad={3} />
-            <Text style={styles.ayuda}>Consultando registros...</Text>
-          </View>
+          <SkeletonLista cantidad={3} separacion={14} />
         ) : items.length === 0 ? (
           <View style={styles.vacio}>
             <Text style={styles.vacioTitulo}>No hay registros</Text>
@@ -271,8 +268,6 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   textoBoton: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-  cargando: { alignItems: 'center', padding: 40 },
-  ayuda: { color: '#687385', marginTop: 12 },
   vacio: {
     backgroundColor: '#F3F4F6',
     borderRadius: 12,

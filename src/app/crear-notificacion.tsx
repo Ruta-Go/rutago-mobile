@@ -133,7 +133,7 @@ export default function CrearNotificacionScreen() {
         </Text>
 
         {cargando ? (
-          <SkeletonLista variante="lista" cantidad={4} />
+          <SkeletonLista variante="lista" cantidad={4} separacion={22} />
         ) : (
           <View style={styles.formulario}>
             <Text style={styles.etiqueta}>Usuario destinatario *</Text>

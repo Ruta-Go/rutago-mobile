@@ -285,7 +285,7 @@ export default function GestionDetalleScreen() {
         </Text>
 
         {cargando ? (
-          <SkeletonLista variante="detalle" cantidad={1} />
+          <SkeletonLista variante="detalle" cantidad={1} separacion={22} />
         ) : (
           <View style={styles.formulario}>
             {camposVisibles.map((campo) => {

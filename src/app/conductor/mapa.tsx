@@ -372,7 +372,7 @@ export default function ReportarUbicacionScreen() {
             </Text>
           </View>
         ) : cargando ? (
-          <SkeletonLista variante="lista" cantidad={2} />
+          <SkeletonLista variante="lista" cantidad={2} separacion={24} />
         ) : viajes.length === 0 ? (
           <View style={styles.vacio}>
             <Text style={styles.icono}>📍</Text>

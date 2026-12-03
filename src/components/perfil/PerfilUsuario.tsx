@@ -223,7 +223,7 @@ export default function PerfilUsuario() {
         <EncabezadoPestana titulo="Mi perfil" subtitulo="Datos reales de tu cuenta de RutaGo" />
 
         {cargando ? (
-          <SkeletonLista variante="tarjeta" cantidad={3} />
+          <SkeletonLista variante="tarjeta" cantidad={3} separacion={24} />
         ) : (
           <>
             <View style={styles.tarjeta}>
