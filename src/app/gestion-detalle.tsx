@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +10,8 @@ import {
 } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 
+import { useToast } from '@/components/ui';
+import { Colores, Tipografia } from '@/constants/tema';
 import { volverSeguro } from '@/utils/navegacion';
 
 import { RECURSOS, recursoPermitido, type CampoForm } from '@/constants/gestion';
@@ -86,6 +87,7 @@ export default function GestionDetalleScreen() {
 
   const [valores, setValores] = useState<Record<string, string>>({});
   const [errores, setErrores] = useState<Record<string, string>>({});
+  const { mostrar } = useToast();
   const [opciones, setOpciones] = useState<Record<string, Opcion[]>>({});
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
@@ -126,12 +128,12 @@ export default function GestionDetalleScreen() {
         setValores(iniciales);
       }
     } catch (error) {
-      console.error('Error al preparar formulario:', mensajeDeError(error, 'No se pudo guardar la información.'));
-      Alert.alert('Error', mensajeDeError(error, 'No se pudo guardar la información.'));
+      console.error('Error al preparar formulario:', mensajeDeError(error, 'No se pudo cargar el formulario.'));
+      mostrar(mensajeDeError(error, 'No se pudo cargar el formulario.'), { tipo: 'error' });
     } finally {
       setCargando(false);
     }
-  }, [camposVisibles, config, editando, id]);
+  }, [camposVisibles, config, editando, id, mostrar]);
 
   useEffect(() => {
     void Promise.resolve().then(cargar);
@@ -231,20 +233,12 @@ export default function GestionDetalleScreen() {
     const faltantes = camposVisibles.filter(
       (campo) => campo.requerido && !(valores[campo.nombre] ?? '').trim(),
     );
-    if (faltantes.length > 0) {
-      Alert.alert(
-        'Campos requeridos',
-        `Completa: ${faltantes.map((campo) => campo.etiqueta).join(', ')}.`,
-      );
-      return;
-    }
-
     const erroresValidados = validarCampos();
+    faltantes.forEach((campo) => {
+      erroresValidados[campo.nombre] = 'Este campo es obligatorio.';
+    });
     setErrores(erroresValidados);
-    if (Object.keys(erroresValidados).length > 0) {
-      Alert.alert('Datos inválidos', 'Revisa los campos marcados en rojo.');
-      return;
-    }
+    if (Object.keys(erroresValidados).length > 0) return;
 
     try {
       setGuardando(true);
@@ -264,14 +258,10 @@ export default function GestionDetalleScreen() {
         await crearRecurso(config.endpointCrear ?? config.endpoint, payload);
       }
 
-      Alert.alert('Listo', 'La información se guardó en el backend.', [
-        {
-          text: 'Ver listado',
-          onPress: () => volverSeguro(`/gestion?recurso=${recurso}`),
-        },
-      ]);
+      mostrar('La información se guardó.', { tipo: 'exito' });
+      volverSeguro(`/gestion?recurso=${recurso}`);
     } catch (error) {
-      Alert.alert('Error', mensajeDeError(error, 'No se pudo guardar la información.'));
+      mostrar(mensajeDeError(error, 'No se pudo guardar la información.'), { tipo: 'error' });
     } finally {
       setGuardando(false);
     }
@@ -428,7 +418,7 @@ const styles = StyleSheet.create({
   textoOpcion: { color: '#374151', fontSize: 13 },
   textoOpcionSeleccionado: { color: '#065F33', fontWeight: '700' },
   sinOpciones: { color: '#B91C1C', fontSize: 13 },
-  error: { color: '#DC2626', fontSize: 12, marginTop: 6 },
+  error: { color: Colores.error, fontSize: Tipografia.ayuda, marginTop: 6 },
   boton: {
     backgroundColor: '#087A35',
     borderRadius: 10,

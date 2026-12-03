@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react';
 import {
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -12,7 +11,7 @@ import {
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
-import { ConfirmModal, SkeletonLista } from '@/components/ui';
+import { ConfirmModal, SkeletonLista, useToast } from '@/components/ui';
 import { volverSeguro } from '@/utils/navegacion';
 
 import { RECURSOS, recursoPermitido } from '@/constants/gestion';
@@ -40,6 +39,7 @@ export default function ListaGestion({ recursoFijo }: { recursoFijo?: string }) 
   const [refrescando, setRefrescando] = useState(false);
   const [eliminando, setEliminando] = useState<number | null>(null);
   const [itemAEliminar, setItemAEliminar] = useState<Registro | null>(null);
+  const { mostrar } = useToast();
 
   const cargar = useCallback(async () => {
     if (!config) {
@@ -54,12 +54,12 @@ export default function ListaGestion({ recursoFijo }: { recursoFijo?: string }) 
       setTotal(respuesta.total);
     } catch (error) {
       console.error(`Error al listar ${recurso}:`, mensajeDeError(error));
-      Alert.alert('Error', mensajeDeError(error));
+      mostrar(mensajeDeError(error), { tipo: 'error' });
     } finally {
       setCargando(false);
       setRefrescando(false);
     }
-  }, [busqueda, config, recurso]);
+  }, [busqueda, config, mostrar, recurso]);
 
   useFocusEffect(
     useCallback(() => {
@@ -107,9 +107,9 @@ export default function ListaGestion({ recursoFijo }: { recursoFijo?: string }) 
       setItemAEliminar(null);
       await eliminarRecurso(config.endpoint, id);
       await cargar();
-      Alert.alert('Listo', 'El registro se eliminó.');
+      mostrar('El registro se eliminó.', { tipo: 'exito' });
     } catch (error) {
-      Alert.alert('Error', mensajeDeError(error));
+      mostrar(mensajeDeError(error), { tipo: 'error' });
     } finally {
       setEliminando(null);
     }

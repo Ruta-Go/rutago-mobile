@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -11,6 +10,8 @@ import {
 } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 
+import { useToast } from '@/components/ui';
+import { Colores, Tipografia } from '@/constants/tema';
 import { volverSeguro } from '@/utils/navegacion';
 
 import { NOMBRES_ESTADO_VEHICULO } from '@/constants/estados';
@@ -30,11 +31,13 @@ export default function AceptarViajeScreen() {
   const [cargando, setCargando] = useState(true);
   const [refrescando, setRefrescando] = useState(false);
   const { aceptar } = useAccionesViaje();
+  const { mostrar } = useToast();
+  const [errorVehiculo, setErrorVehiculo] = useState<string | null>(null);
   const guardando = aceptar.isPending;
 
   const cargar = useCallback(async () => {
     if (!Number.isFinite(viajeId) || viajeId <= 0) {
-      Alert.alert('Error', 'No se indicó un viaje válido.');
+      mostrar('No se indicó un viaje válido.', { tipo: 'error' });
       setCargando(false);
       return;
     }
@@ -47,13 +50,14 @@ export default function AceptarViajeScreen() {
       setVehiculos(lista);
       if (datosViaje?.vehiculo?.id) setVehiculoId(datosViaje.vehiculo.id);
     } catch (error) {
-      console.error('Error al preparar aceptación:', mensajeDeError(error, 'No se pudo aceptar el viaje.'));
-      Alert.alert('Error', mensajeDeError(error, 'No se pudo aceptar el viaje.'));
+      const texto = mensajeDeError(error, 'No se pudo cargar el viaje.');
+      console.error('Error al preparar aceptación:', texto);
+      mostrar(texto, { tipo: 'error' });
     } finally {
       setCargando(false);
       setRefrescando(false);
     }
-  }, [viajeId]);
+  }, [mostrar, viajeId]);
 
   useEffect(() => {
     void Promise.resolve().then(cargar);
@@ -61,20 +65,15 @@ export default function AceptarViajeScreen() {
 
   const confirmar = async () => {
     if (vehiculoId == null) {
-      Alert.alert('Vehículo requerido', 'Selecciona el vehículo que usarás.');
+      setErrorVehiculo('Selecciona el vehículo que usarás.');
       return;
     }
     try {
       const mensaje = await aceptar.mutateAsync({ viajeId, vehiculoId });
-      Alert.alert('Listo', mensaje ?? 'Viaje aceptado.', [
-        {
-          text: 'Ver mis viajes',
-          onPress: () =>
-            router.replace('/conductor/viajes'),
-        },
-      ]);
+      mostrar(mensaje ?? 'Viaje aceptado.', { tipo: 'exito' });
+      router.replace('/conductor/viajes');
     } catch (error) {
-      Alert.alert('Error', mensajeDeError(error, 'No se pudo aceptar el viaje.'));
+      mostrar(mensajeDeError(error, 'No se pudo aceptar el viaje.'), { tipo: 'error' });
     }
   };
 
@@ -129,7 +128,7 @@ export default function AceptarViajeScreen() {
             {vehiculos.length === 0 ? (
               <Text style={styles.vacio}>
                 No hay vehículos registrados. Pide a un administrador o entidad que
-                los creе antes de aceptar.
+                los cree antes de aceptar.
               </Text>
             ) : (
               vehiculos.map((vehiculo) => {
@@ -141,7 +140,10 @@ export default function AceptarViajeScreen() {
                       styles.opcion,
                       vehiculoId === vehiculo.id && styles.opcionSeleccionada,
                     ]}
-                    onPress={() => setVehiculoId(vehiculo.id)}>
+                    onPress={() => {
+                      setVehiculoId(vehiculo.id);
+                      setErrorVehiculo(null);
+                    }}>
                     <Text
                       style={[
                         styles.opcionTitulo,
@@ -161,6 +163,11 @@ export default function AceptarViajeScreen() {
                 );
               })
             )}
+            {errorVehiculo ? (
+              <Text accessibilityRole="alert" style={styles.error}>
+                {errorVehiculo}
+              </Text>
+            ) : null}
 
             <Pressable
               style={[styles.boton, guardando && styles.botonDeshabilitado]}
@@ -180,6 +187,7 @@ export default function AceptarViajeScreen() {
 }
 
 const styles = StyleSheet.create({
+  error: { color: Colores.error, fontSize: Tipografia.ayuda, marginTop: 6 },
   container: { flex: 1, backgroundColor: '#FFFFFF' },
   contenido: { padding: 24, paddingTop: 65, paddingBottom: 40 },
   volver: { marginBottom: 22 },

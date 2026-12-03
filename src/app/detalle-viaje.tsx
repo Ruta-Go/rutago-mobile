@@ -1,6 +1,6 @@
+import { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 
+import { ConfirmModal, useToast } from '@/components/ui';
 import { ROLES } from '@/constants/roles';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 import { useAccionesViaje } from '@/hooks/useAccionesViaje';
@@ -72,6 +73,8 @@ export default function DetalleViajeScreen() {
       : null;
   const { cambiarEstado } = useAccionesViaje();
   const cancelando = cambiarEstado.isPending;
+  const { mostrar } = useToast();
+  const [confirmar, setConfirmar] = useState<'cancelar' | 'unirse' | null>(null);
 
   const estado = viaje ? idEstado(viaje) : null;
   const puedeCancelar =
@@ -82,25 +85,22 @@ export default function DetalleViajeScreen() {
     estado === ESTADO_VIAJE.ACEPTADO || estado === ESTADO_VIAJE.EN_CURSO;
 
   const cancelar = () => {
+    if (viaje) setConfirmar('cancelar');
+  };
+
+  const cancelarConfirmado = async () => {
     if (!viaje) return;
-    Alert.alert('Cancelar viaje', '¿Seguro que quieres cancelar este viaje?', [
-      { text: 'Volver', style: 'cancel' },
-      {
-        text: 'Cancelar viaje',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            const mensaje = await cambiarEstado.mutateAsync({
-              viajeId: viaje.id,
-              accion: 'cancelar',
-            });
-            Alert.alert('Listo', mensaje ?? 'Viaje cancelado.');
-          } catch (err) {
-            Alert.alert('Error', mensajeDeError(err));
-          }
-        },
-      },
-    ]);
+    try {
+      const mensaje = await cambiarEstado.mutateAsync({
+        viajeId: viaje.id,
+        accion: 'cancelar',
+      });
+      mostrar(mensaje ?? 'Viaje cancelado.', { tipo: 'exito' });
+    } catch (err) {
+      mostrar(mensajeDeError(err), { tipo: 'error' });
+    } finally {
+      setConfirmar(null);
+    }
   };
 
   const capacidad = viaje?.vehiculo?.capacidadPasajeros;
@@ -109,13 +109,13 @@ export default function DetalleViajeScreen() {
   const union = useUnionesStore((s) => (viaje ? s.uniones[viaje.id] : undefined));
   const { mutate: unirse, isPending: uniendose } = useUnirseViaje({
     onExito: (resultado) => {
-      Alert.alert(
-        resultado.offline ? 'Guardado sin conexión' : 'Listo',
-        resultado.mensaje,
+      mostrar(
+        resultado.offline ? `Guardado sin conexión: ${resultado.mensaje}` : resultado.mensaje,
+        { tipo: resultado.offline ? 'info' : 'exito' },
       );
     },
     onFallo: (mensaje) => {
-      Alert.alert('No se pudo unir al viaje', mensaje);
+      mostrar(`No se pudo unir al viaje: ${mensaje}`, { tipo: 'error' });
       void refrescar();
     },
   });
@@ -135,10 +135,7 @@ export default function DetalleViajeScreen() {
 
   const confirmarUnion = () => {
     if (!viaje || uniendose || unionEnProceso) return;
-    Alert.alert('Unirse al viaje', `¿Quieres unirte al viaje #${viaje.id}?`, [
-      { text: 'Volver', style: 'cancel' },
-      { text: 'Unirme', onPress: () => unirse(viaje) },
-    ]);
+    setConfirmar('unirse');
   };
 
   return (
@@ -260,6 +257,29 @@ export default function DetalleViajeScreen() {
           </>
         )}
       </ScrollView>
+
+      <ConfirmModal
+        visible={confirmar === 'cancelar'}
+        titulo="¿Cancelar el viaje?"
+        mensaje="Esta acción no se puede deshacer."
+        textoCerrar="Conservar"
+        textoConfirmar="Cancelar viaje"
+        varianteConfirmar="peligro"
+        cargando={cancelando}
+        onCerrar={() => setConfirmar(null)}
+        onConfirmar={() => void cancelarConfirmado()}
+      />
+      <ConfirmModal
+        visible={confirmar === 'unirse'}
+        titulo="¿Te unes a este viaje?"
+        mensaje={viaje ? `Viaje #${viaje.id}. Ocuparás un cupo del vehículo.` : undefined}
+        textoConfirmar="Unirme"
+        onCerrar={() => setConfirmar(null)}
+        onConfirmar={() => {
+          setConfirmar(null);
+          if (viaje) unirse(viaje);
+        }}
+      />
     </>
   );
 }

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Linking,
   ScrollView,
   StyleSheet,
@@ -14,6 +13,7 @@ import { router } from 'expo-router';
 
 import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
+import { ConfirmModal, useToast } from '@/components/ui';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 
 import {
@@ -41,6 +41,9 @@ export default function BuscarViajesScreen() {
     longitud: number;
   } | null>(null);
   const [motorGeo, setMotorGeo] = useState<string | null>(null);
+  const [errorDestino, setErrorDestino] = useState<string | null>(null);
+  const [pedirAjustes, setPedirAjustes] = useState(false);
+  const { mostrar } = useToast();
 
   /** Catálogo real del backend: barrios de Buenaventura con su comuna. */
   useEffect(() => {
@@ -65,7 +68,7 @@ export default function BuscarViajesScreen() {
 
   const buscarViajes = async () => {
     if (!origen.trim() || !destino.trim()) {
-      Alert.alert('Datos incompletos', 'Ingresa el origen y el destino.');
+      setErrorDestino('Elige el destino.');
       return;
     }
 
@@ -77,7 +80,7 @@ export default function BuscarViajesScreen() {
       setResultados(await buscarRutasPorParadas(origen.trim(), destino.trim()));
       setBusquedaRealizada(true);
     } catch (error) {
-      Alert.alert('Error de búsqueda', mensajeDeError(error));
+      mostrar(mensajeDeError(error), { tipo: 'error' });
     } finally {
       setCargando(false);
     }
@@ -91,29 +94,20 @@ export default function BuscarViajesScreen() {
       const permiso = await Location.requestForegroundPermissionsAsync();
       if (permiso.status !== 'granted') {
         if (permiso.canAskAgain) {
-          Alert.alert(
-            'Permiso de ubicación',
-            'Debes permitir el uso de la ubicación para buscar rutas cercanas reales.',
-          );
+          mostrar('Debes permitir el uso de la ubicación para buscar rutas cercanas.', {
+            tipo: 'advertencia',
+          });
         } else {
-          Alert.alert(
-            'Permiso de ubicación bloqueado',
-            'Negaste el permiso de ubicación. Actívalo desde los ajustes del teléfono para buscar rutas cercanas.',
-            [
-              { text: 'Ahora no', style: 'cancel' },
-              { text: 'Abrir ajustes', onPress: () => void Linking.openSettings() },
-            ],
-          );
+          setPedirAjustes(true);
         }
         return;
       }
 
       const gpsActivo = await Location.hasServicesEnabledAsync();
       if (!gpsActivo) {
-        Alert.alert(
-          'Ubicación desactivada',
-          'Activa el GPS del dispositivo para buscar rutas cercanas.',
-        );
+        mostrar('Ubicación desactivada: activa el GPS para buscar rutas cercanas.', {
+          tipo: 'advertencia',
+        });
         return;
       }
 
@@ -129,7 +123,7 @@ export default function BuscarViajesScreen() {
       setResultados(rutas);
       setBusquedaRealizada(true);
     } catch (error) {
-      Alert.alert('No se pudo buscar', mensajeDeError(error));
+      mostrar(mensajeDeError(error), { tipo: 'error' });
     } finally {
       setCargando(false);
     }
@@ -209,7 +203,10 @@ export default function BuscarViajesScreen() {
               <Pressable
                 key={`destino-${nombre}`}
                 testID={`destino-${nombre}`}
-                onPress={() => setDestino(nombre)}
+                onPress={() => {
+                  setDestino(nombre);
+                  setErrorDestino(null);
+                }}
                 style={[
                   styles.opcion,
                   destino === nombre && styles.opcionSeleccionada,
@@ -224,6 +221,11 @@ export default function BuscarViajesScreen() {
               </Pressable>
             ))}
           </ScrollView>
+          {errorDestino ? (
+            <Text accessibilityRole="alert" style={styles.error}>
+              {errorDestino}
+            </Text>
+          ) : null}
 
           <Pressable
             style={({ pressed }) => [
@@ -363,11 +365,29 @@ export default function BuscarViajesScreen() {
             </View>
           ))}
       </ScrollView>
+
+      <ConfirmModal
+        visible={pedirAjustes}
+        titulo="Permiso de ubicación bloqueado"
+        mensaje="Actívalo desde los ajustes del teléfono para buscar rutas cercanas."
+        textoCerrar="Ahora no"
+        textoConfirmar="Abrir ajustes"
+        onCerrar={() => setPedirAjustes(false)}
+        onConfirmar={() => {
+          setPedirAjustes(false);
+          void Linking.openSettings();
+        }}
+      />
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  error: {
+    color: Colores.error,
+    fontSize: Tipografia.ayuda,
+    marginTop: Espacios.xs,
+  },
   container: {
     flex: 1,
     backgroundColor: '#FFFFFF',

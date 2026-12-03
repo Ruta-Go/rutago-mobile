@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -12,6 +11,7 @@ import {
 import { router } from 'expo-router';
 
 import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
+import { ConfirmModal, useToast } from '@/components/ui';
 import { ROLES } from '@/constants/roles';
 import { Colores } from '@/constants/tema';
 import { useAccionesViaje } from '@/hooks/useAccionesViaje';
@@ -30,6 +30,29 @@ import {
   trazoDeRuta,
 } from '@/utils/viajes';
 import { mensajeDeError } from '@/utils/mensajes';
+
+type AccionConfirmable = AccionViaje | 'bajarse';
+
+type TextosConfirmar = {
+  textoCerrar: string;
+  textoConfirmar: string;
+  destructiva: boolean;
+};
+
+type Confirmacion = TextosConfirmar & {
+  viaje: Viaje;
+  accion: AccionConfirmable;
+  titulo: string;
+  pregunta: string;
+};
+
+/** Botones de la "Ventana de confirmación" del Figma: solo cancelar va en rojo. */
+const TEXTOS_CONFIRMAR: Record<AccionConfirmable, TextosConfirmar> = {
+  iniciar: { textoCerrar: 'Volver', textoConfirmar: 'Iniciar', destructiva: false },
+  finalizar: { textoCerrar: 'Volver', textoConfirmar: 'Finalizar', destructiva: false },
+  cancelar: { textoCerrar: 'Conservar', textoConfirmar: 'Cancelar viaje', destructiva: true },
+  bajarse: { textoCerrar: 'Volver', textoConfirmar: 'Bajarme', destructiva: false },
+};
 
 type UbicacionEnVivo = {
   viajeId?: number | null;
@@ -63,6 +86,8 @@ export default function ListaMisViajes({
     {},
   );
   const [accionEnCurso, setAccionEnCurso] = useState<string | null>(null);
+  const [confirmacion, setConfirmacion] = useState<Confirmacion | null>(null);
+  const { mostrar } = useToast();
 
   const cargarUbicaciones = useCallback(async (lista: Viaje[]) => {
     const activos = lista.filter((viaje) => {
@@ -107,8 +132,8 @@ export default function ListaMisViajes({
   }, [cargarUbicaciones, viajes]);
 
   useEffect(() => {
-    if (error) Alert.alert('Error', mensajeDeError(error));
-  }, [error]);
+    if (error) mostrar(mensajeDeError(error), { tipo: 'error' });
+  }, [error, mostrar]);
 
   const manejarUbicacion = useCallback((evento: EventoTiempoReal) => {
     if (evento.tipo !== 'ubicacion' || !evento.payload) return;
@@ -145,49 +170,37 @@ export default function ListaMisViajes({
     titulo: string,
     pregunta: string,
   ) => {
-    Alert.alert(titulo, pregunta, [
-      { text: 'Volver', style: 'cancel' },
-      {
-        text: 'Confirmar',
-        onPress: async () => {
-          if (accionEnCurso) return;
-          const clave = `${viaje.id}-${endpoint}`;
-          setAccionEnCurso(clave);
-          try {
-            const mensaje = await acciones.cambiarEstado.mutateAsync({
-              viajeId: viaje.id,
-              accion: endpoint,
-            });
-            Alert.alert('Listo', mensaje ?? 'Viaje actualizado.');
-          } catch (error) {
-            Alert.alert('Error', mensajeDeError(error));
-          } finally {
-            setAccionEnCurso(null);
-          }
-        },
-      },
-    ]);
+    setConfirmacion({ viaje, accion: endpoint, titulo, pregunta, ...TEXTOS_CONFIRMAR[endpoint] });
   };
 
   const bajarse = (viaje: Viaje) => {
-    Alert.alert('Bajarme del viaje', `¿Quieres salir del viaje #${viaje.id}?`, [
-      { text: 'Volver', style: 'cancel' },
-      {
-        text: 'Bajarme',
-        onPress: async () => {
-          if (accionEnCurso) return;
-          setAccionEnCurso(`${viaje.id}-bajarse`);
-          try {
-            const mensaje = await acciones.bajarse.mutateAsync(viaje.id);
-            Alert.alert('Listo', mensaje ?? 'Saliste del viaje.');
-          } catch (error) {
-            Alert.alert('Error', mensajeDeError(error));
-          } finally {
-            setAccionEnCurso(null);
-          }
-        },
-      },
-    ]);
+    setConfirmacion({
+      viaje,
+      accion: 'bajarse',
+      titulo: 'Bajarme del viaje',
+      pregunta: `¿Quieres salir del viaje #${viaje.id}?`,
+      ...TEXTOS_CONFIRMAR.bajarse,
+    });
+  };
+
+  const confirmarAccion = async () => {
+    if (!confirmacion || accionEnCurso) return;
+    const { viaje, accion } = confirmacion;
+    setAccionEnCurso(`${viaje.id}-${accion}`);
+    try {
+      const mensaje =
+        accion === 'bajarse'
+          ? await acciones.bajarse.mutateAsync(viaje.id)
+          : await acciones.cambiarEstado.mutateAsync({ viajeId: viaje.id, accion });
+      mostrar(mensaje ?? (accion === 'bajarse' ? 'Saliste del viaje.' : 'Viaje actualizado.'), {
+        tipo: 'exito',
+      });
+    } catch (error) {
+      mostrar(mensajeDeError(error), { tipo: 'error' });
+    } finally {
+      setAccionEnCurso(null);
+      setConfirmacion(null);
+    }
   };
 
   const estado = (viaje: Viaje) => idEstado(viaje);
@@ -409,8 +422,8 @@ export default function ListaMisViajes({
                           ejecutarAccion(
                             viaje,
                             'cancelar',
-                            'Cancelar viaje',
-                            '¿Seguro que quieres cancelar este viaje?',
+                            '¿Cancelar el viaje?',
+                            'Esta acción no se puede deshacer.',
                           )
                         }>
                         {accionEnCurso === `${viaje.id}-cancelar` ? (
@@ -440,6 +453,18 @@ export default function ListaMisViajes({
             );
           })}
       </ScrollView>
+
+      <ConfirmModal
+        visible={confirmacion != null}
+        titulo={confirmacion?.titulo}
+        mensaje={confirmacion?.pregunta}
+        textoCerrar={confirmacion?.textoCerrar}
+        textoConfirmar={confirmacion?.textoConfirmar}
+        varianteConfirmar={confirmacion?.destructiva ? 'peligro' : 'primario'}
+        cargando={accionEnCurso != null}
+        onCerrar={() => setConfirmacion(null)}
+        onConfirmar={() => void confirmarAccion()}
+      />
     </>
   );
 }

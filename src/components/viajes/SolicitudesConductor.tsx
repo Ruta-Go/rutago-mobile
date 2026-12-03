@@ -1,7 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -11,6 +10,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 
+import { useToast } from '@/components/ui';
 import { useSolicitudesConductor } from '@/hooks/useViajes';
 import type { Viaje } from '@/types/rutago';
 import { fechaLegible, nombreEstado, tituloRuta } from '@/utils/viajes';
@@ -18,10 +18,11 @@ import { mensajeDeError } from '@/utils/mensajes';
 
 export default function SolicitudesConductor({ cabecera }: { cabecera?: ReactNode }) {
   const { solicitudes, cargando, refrescando, error, refrescar } = useSolicitudesConductor();
+  const { mostrar } = useToast();
 
   useEffect(() => {
-    if (error) Alert.alert('Error', mensajeDeError(error));
-  }, [error]);
+    if (error) mostrar(mensajeDeError(error), { tipo: 'error' });
+  }, [error, mostrar]);
 
   const aceptar = (viaje: Viaje) => {
     router.push({ pathname: '/aceptar-viaje', params: { viajeId: String(viaje.id) } });

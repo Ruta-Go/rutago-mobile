@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 
+import { Input, useToast } from '@/components/ui';
+import { Colores, Tipografia } from '@/constants/tema';
 import { volverSeguro } from '@/utils/navegacion';
 
 import { etiquetaRuta, listarHorariosPorRuta, listarRutas } from '@/services/catalogos';
@@ -28,7 +28,9 @@ export default function CrearViajeScreen() {
   const [horarioId, setHorarioId] = useState<number | null>(null);
   const [precio, setPrecio] = useState('');
   const [cargando, setCargando] = useState(true);
+  const [errores, setErrores] = useState<{ seleccion?: string; precio?: string }>({});
   const { crear } = useAccionesViaje();
+  const { mostrar } = useToast();
   const guardando = crear.isPending;
 
   useEffect(() => {
@@ -39,12 +41,13 @@ export default function CrearViajeScreen() {
         if (!activo) return;
         setRutas(lista);
         if (params.rutaId && !lista.some((ruta) => ruta.id === Number(params.rutaId))) {
-          Alert.alert('Aviso', 'La ruta indicada ya no está disponible.');
+          mostrar('La ruta indicada ya no está disponible.', { tipo: 'advertencia' });
           setRutaId(null);
         }
       } catch (error) {
-        console.error('Error al cargar rutas:', mensajeDeError(error, 'No se pudo solicitar el viaje.'));
-        Alert.alert('Error', mensajeDeError(error, 'No se pudo solicitar el viaje.'));
+        const mensaje = mensajeDeError(error, 'No se pudieron cargar las rutas.');
+        console.error('Error al cargar rutas:', mensaje);
+        mostrar(mensaje, { tipo: 'error' });
       } finally {
         if (activo) setCargando(false);
       }
@@ -53,12 +56,13 @@ export default function CrearViajeScreen() {
     return () => {
       activo = false;
     };
-  }, [params.rutaId]);
+  }, [mostrar, params.rutaId]);
 
   const seleccionarRuta = (id: number) => {
     setRutaId(id);
     setHorarios([]);
     setHorarioId(null);
+    setErrores((anteriores) => ({ ...anteriores, seleccion: undefined }));
   };
 
   useEffect(() => {
@@ -72,26 +76,28 @@ export default function CrearViajeScreen() {
         const lista = await listarHorariosPorRuta(rutaId);
         if (activo) setHorarios(lista);
       } catch (error) {
-        console.error('Error al cargar horarios:', mensajeDeError(error, 'No se pudo solicitar el viaje.'));
-        Alert.alert('Error', mensajeDeError(error, 'No se pudo solicitar el viaje.'));
+        const mensaje = mensajeDeError(error, 'No se pudieron cargar los horarios.');
+        console.error('Error al cargar horarios:', mensaje);
+        mostrar(mensaje, { tipo: 'error' });
       }
     };
     void cargar();
     return () => {
       activo = false;
     };
-  }, [rutaId]);
+  }, [mostrar, rutaId]);
 
   const enviar = useCallback(async () => {
-    if (rutaId == null || horarioId == null) {
-      Alert.alert('Datos incompletos', 'Selecciona una ruta y un horario.');
-      return;
-    }
     const precioNumero = precio.trim() ? Number(precio) : undefined;
-    if (precioNumero !== undefined && (!Number.isFinite(precioNumero) || precioNumero <= 0)) {
-      Alert.alert('Precio inválido', 'Ingresa un precio positivo o deja el campo vacío.');
-      return;
+    const encontrados: { seleccion?: string; precio?: string } = {};
+    if (rutaId == null || horarioId == null) {
+      encontrados.seleccion = 'Selecciona una ruta y un horario.';
     }
+    if (precioNumero !== undefined && (!Number.isFinite(precioNumero) || precioNumero <= 0)) {
+      encontrados.precio = 'Ingresa un precio positivo o deja el campo vacío.';
+    }
+    setErrores(encontrados);
+    if (rutaId == null || horarioId == null || encontrados.precio) return;
 
     try {
       const mensaje =
@@ -100,17 +106,12 @@ export default function CrearViajeScreen() {
           horarioId,
           ...(precioNumero !== undefined ? { precioEstimado: precioNumero } : {}),
         })) ?? 'Tu solicitud fue registrada.';
-      Alert.alert('Solicitud enviada', mensaje, [
-        {
-          text: 'Ver mis solicitudes',
-          onPress: () =>
-            router.replace('/pasajero/viajes'),
-        },
-      ]);
+      mostrar(mensaje, { tipo: 'exito' });
+      router.replace('/pasajero/viajes');
     } catch (error) {
-      Alert.alert('Error', mensajeDeError(error, 'No se pudo solicitar el viaje.'));
+      mostrar(mensajeDeError(error, 'No se pudo solicitar el viaje.'), { tipo: 'error' });
     }
-  }, [crear, horarioId, precio, rutaId]);
+  }, [crear, horarioId, mostrar, precio, rutaId]);
 
   const rutaSeleccionada = rutas.find((ruta) => ruta.id === rutaId);
 
@@ -179,7 +180,10 @@ export default function CrearViajeScreen() {
                     styles.opcion,
                     horarioId === horario.id && styles.opcionSeleccionada,
                   ]}
-                  onPress={() => setHorarioId(horario.id)}>
+                  onPress={() => {
+                    setHorarioId(horario.id);
+                    setErrores((anteriores) => ({ ...anteriores, seleccion: undefined }));
+                  }}>
                   <Text
                     style={[
                       styles.opcionTexto,
@@ -193,14 +197,22 @@ export default function CrearViajeScreen() {
                 </Pressable>
               ))
             )}
+            {errores.seleccion ? (
+              <Text accessibilityRole="alert" style={styles.error}>
+                {errores.seleccion}
+              </Text>
+            ) : null}
 
             <Text style={styles.subtitulo}>3. Precio estimado (opcional)</Text>
-            <TextInput
-              style={styles.input}
+            <Input
+              accessibilityLabel="Precio estimado"
               placeholder="Ej. 8500"
-              placeholderTextColor="#9CA3AF"
               value={precio}
-              onChangeText={setPrecio}
+              onChangeText={(valor) => {
+                setPrecio(valor);
+                if (errores.precio) setErrores((anteriores) => ({ ...anteriores, precio: undefined }));
+              }}
+              error={errores.precio}
               keyboardType="decimal-pad"
             />
 
@@ -258,14 +270,7 @@ const styles = StyleSheet.create({
   opcionSeleccionada: { borderColor: '#087A35', backgroundColor: '#E6F4EC' },
   opcionTexto: { color: '#374151', fontSize: 14 },
   opcionTextoSeleccionada: { color: '#065F33', fontWeight: '700' },
-  input: {
-    height: 48,
-    borderWidth: 1,
-    borderColor: '#D1D5DB',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    color: '#202936',
-  },
+  error: { color: Colores.error, fontSize: Tipografia.ayuda, marginTop: 8 },
   vacio: { color: '#687385', fontSize: 14, lineHeight: 20 },
   resumen: {
     backgroundColor: '#F9FAFB',

@@ -1,8 +1,7 @@
 import { router, Stack } from "expo-router";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -11,6 +10,7 @@ import {
   View,
 } from "react-native";
 
+import { ConfirmModal, useToast } from "@/components/ui";
 import { volverSeguro } from "@/utils/navegacion";
 
 import { useUnirseViaje } from "@/hooks/useUnirseViaje";
@@ -29,6 +29,8 @@ import { mensajeDeError } from '@/utils/mensajes';
 export default function ViajesDisponiblesScreen() {
   const consulta = useDisponiblesPasajero();
   const { cargando, refrescando, error, refrescar } = consulta;
+  const { mostrar } = useToast();
+  const [porUnirse, setPorUnirse] = useState<Viaje | null>(null);
   const viajes = useMemo(
     () => consulta.viajes.filter((viaje) => idEstado(viaje) === ESTADO_VIAJE.BUSCANDO),
     [consulta.viajes],
@@ -40,8 +42,8 @@ export default function ViajesDisponiblesScreen() {
   const quitarUnion = useUnionesStore((estado) => estado.quitar);
 
   useEffect(() => {
-    if (error) Alert.alert("Error", mensajeDeError(error));
-  }, [error]);
+    if (error) mostrar(mensajeDeError(error), { tipo: "error" });
+  }, [error, mostrar]);
 
   const {
     mutate,
@@ -49,13 +51,13 @@ export default function ViajesDisponiblesScreen() {
     variables: viajeEnCurso,
   } = useUnirseViaje({
     onExito: (resultado) => {
-      Alert.alert(
-        resultado.offline ? "Guardado sin conexión" : "Listo",
-        resultado.mensaje,
+      mostrar(
+        resultado.offline ? `Guardado sin conexión: ${resultado.mensaje}` : resultado.mensaje,
+        { tipo: resultado.offline ? "info" : "exito" },
       );
     },
     onFallo: (mensaje) => {
-      Alert.alert("No se pudo unir al viaje", mensaje);
+      mostrar(`No se pudo unir al viaje: ${mensaje}`, { tipo: "error" });
     },
   });
 
@@ -63,10 +65,7 @@ export default function ViajesDisponiblesScreen() {
     const union = uniones[viaje.id];
     if (union && union.estado !== "fallida") return;
 
-    Alert.alert("Unirse al viaje", `¿Quieres unirte al viaje #${viaje.id}?`, [
-      { text: "Volver", style: "cancel" },
-      { text: "Unirme", onPress: () => mutate(viaje) },
-    ]);
+    setPorUnirse(viaje);
   };
 
   const visibles = viajes.filter((viaje) => {
@@ -201,6 +200,18 @@ export default function ViajesDisponiblesScreen() {
             </View>
           ))}
       </ScrollView>
+
+      <ConfirmModal
+        visible={porUnirse != null}
+        titulo="¿Te unes a este viaje?"
+        mensaje={porUnirse ? `Viaje #${porUnirse.id}. Ocuparás un cupo del vehículo.` : undefined}
+        textoConfirmar="Unirme"
+        onCerrar={() => setPorUnirse(null)}
+        onConfirmar={() => {
+          if (porUnirse) mutate(porUnirse);
+          setPorUnirse(null);
+        }}
+      />
     </>
   );
 }

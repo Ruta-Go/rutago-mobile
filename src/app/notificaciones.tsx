@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -11,6 +10,7 @@ import {
 } from 'react-native';
 import { router, Stack } from 'expo-router';
 
+import { useToast } from '@/components/ui';
 import { useRealtime } from '@/hooks/useRealtime';
 import { useNotificaciones } from '@/hooks/useNotificaciones';
 import type { Notificacion } from '@/types/rutago';
@@ -25,10 +25,11 @@ export default function NotificacionesScreen() {
   const { notificaciones, cargando, refrescando, error, refrescar, marcarLeida: marcar } =
     useNotificaciones();
   const [marcandoTodas, setMarcandoTodas] = useState(false);
+  const { mostrar } = useToast();
 
   useEffect(() => {
-    if (error) Alert.alert('Error', mensajeDeError(error));
-  }, [error]);
+    if (error) mostrar(mensajeDeError(error), { tipo: 'error' });
+  }, [error, mostrar]);
 
   useRealtime((evento) => {
     if (
@@ -58,14 +59,13 @@ export default function NotificacionesScreen() {
     try {
       const resultados = await Promise.allSettled(pendientes.map(marcarLeida));
       if (resultados.some((r) => r.status === 'rejected')) {
-        Alert.alert('Error', 'Algunos avisos no se pudieron marcar como leídos.');
+        mostrar('Algunos avisos no se pudieron marcar como leídos.', { tipo: 'error' });
       } else if (
         resultados.some((r) => r.status === 'fulfilled' && r.value.offline)
       ) {
-        Alert.alert(
-          'Sin conexión',
-          'Los avisos se marcarán como leídos cuando vuelva la red.',
-        );
+        mostrar('Sin conexión: los avisos se marcarán como leídos cuando vuelva la red.', {
+          tipo: 'info',
+        });
       }
     } finally {
       setMarcandoTodas(false);

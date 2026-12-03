@@ -23,9 +23,14 @@ jest.mock('@/services/colaOffline', () => ({
   listarPendientes: jest.fn(async () => []),
 }));
 
+const mockMostrar = jest.fn();
+jest.mock('@/components/ui/Toast', () => ({
+  ToastProvider: ({ children }: { children: unknown }) => children,
+  useToast: () => ({ mostrar: mockMostrar, ocultar: jest.fn() }),
+}));
+
 import type { ReactElement } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { Alert } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import DetalleViajeScreen from '@/app/detalle-viaje';
@@ -60,20 +65,16 @@ function responderViaje(viaje: Viaje) {
   obtener.mockResolvedValue({ data: { success: true, data: viaje } });
 }
 
-describe('detalle de viaje: unirse', () => {
-  let alerta: jest.SpyInstance;
+async function unirseConfirmando() {
+  await fireEvent.press(await screen.findByTestId('boton-unirse'));
+  await fireEvent.press(await screen.findByLabelText('Unirme'));
+}
 
+describe('detalle de viaje: unirse', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     useUnionesStore.setState({ uniones: {} });
     sesion.usuario = { id: 50, rolId: 3 };
-    alerta = jest.spyOn(Alert, 'alert').mockImplementation((_titulo, _mensaje, botones) => {
-      botones?.find((boton) => boton.text === 'Unirme')?.onPress?.();
-    });
-  });
-
-  afterEach(() => {
-    alerta.mockRestore();
   });
 
   it('permite al pasajero unirse desde el detalle y recarga el viaje', async () => {
@@ -85,15 +86,13 @@ describe('detalle de viaje: unirse', () => {
     });
 
     await render(conConsultas(<DetalleViajeScreen />));
-    const boton = await screen.findByTestId('boton-unirse');
-
-    await fireEvent.press(boton);
+    await unirseConfirmando();
 
     await waitFor(() =>
       expect(ejecutar).toHaveBeenCalledWith({ metodo: 'POST', url: '/viajes/7/unirse' }),
     );
     await waitFor(() => expect(obtener).toHaveBeenCalledTimes(2));
-    expect(alerta).toHaveBeenCalledWith('Listo', 'Te uniste al viaje.');
+    expect(mockMostrar).toHaveBeenCalledWith('Te uniste al viaje.', { tipo: 'exito' });
   });
 
   it('muestra el rechazo del backend y recupera el estado real', async () => {
@@ -105,12 +104,12 @@ describe('detalle de viaje: unirse', () => {
     });
 
     await render(conConsultas(<DetalleViajeScreen />));
-    await fireEvent.press(await screen.findByTestId('boton-unirse'));
+    await unirseConfirmando();
 
     await waitFor(() =>
-      expect(alerta).toHaveBeenCalledWith(
-        'No se pudo unir al viaje',
-        'El viaje no tiene cupos disponibles',
+      expect(mockMostrar).toHaveBeenCalledWith(
+        'No se pudo unir al viaje: El viaje no tiene cupos disponibles',
+        { tipo: 'error' },
       ),
     );
     expect(useUnionesStore.getState().uniones[7]).toBeUndefined();
