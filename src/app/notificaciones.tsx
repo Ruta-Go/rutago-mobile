@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -9,87 +8,42 @@ import {
   Text,
   View,
 } from 'react-native';
-import { isAxiosError, type AxiosError } from 'axios';
 import { router, Stack } from 'expo-router';
 
+import { SkeletonLista, useToast } from '@/components/ui';
 import { useRealtime } from '@/hooks/useRealtime';
-import { useSesion } from '@/hooks/useSesion';
-import { api, extraerLista } from '@/services/api';
-import { mutarConCola } from '@/services/colaOffline';
-import { obtenerConCache } from '@/services/offline';
+import { useNotificaciones } from '@/hooks/useNotificaciones';
 import type { Notificacion } from '@/types/rutago';
 import {
   colorDeNotificacion,
   tiempoRelativo,
   viajeDeNotificacion,
 } from '@/utils/notificaciones';
-
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`;
-  }
-  return 'No se pudo completar la operación.';
-}
+import { mensajeDeError } from '@/utils/mensajes';
 
 export default function NotificacionesScreen() {
-  const { usuario } = useSesion();
-  const [notificaciones, setNotificaciones] = useState<Notificacion[]>([]);
-  const [cargando, setCargando] = useState(true);
-  const [refrescando, setRefrescando] = useState(false);
+  const { notificaciones, cargando, refrescando, error, refrescar, marcarLeida: marcar } =
+    useNotificaciones();
   const [marcandoTodas, setMarcandoTodas] = useState(false);
-
-  const cargar = useCallback(async () => {
-    try {
-      const { datos } = await obtenerConCache<Notificacion[]>(
-        `notificaciones-${usuario?.id ?? 'anon'}`,
-        async () => {
-          const respuesta = await api.get<unknown>('/notificaciones');
-          return extraerLista<Notificacion>(respuesta.data);
-        },
-      );
-      setNotificaciones(datos);
-    } catch (error) {
-      console.error('Error al cargar notificaciones:', mensajeError(error));
-      Alert.alert('Error', mensajeError(error));
-    } finally {
-      setCargando(false);
-      setRefrescando(false);
-    }
-  }, [usuario]);
+  const { mostrar } = useToast();
 
   useEffect(() => {
-    void Promise.resolve().then(cargar);
-  }, [cargar]);
+    if (error) mostrar(mensajeDeError(error), { tipo: 'error' });
+  }, [error, mostrar]);
 
   useRealtime((evento) => {
     if (
       evento.tipo === 'notificacion' ||
       evento.tipo === 'notificacion_leida'
     ) {
-      void cargar();
+      void refrescar();
     }
   });
 
-  const marcarLeida = async (notificacion: Notificacion) => {
-    setNotificaciones((actuales) =>
-      actuales.map((n) => (n.id === notificacion.id ? { ...n, leida: true } : n)),
-    );
-    const resultado = await mutarConCola({
-      metodo: 'PATCH',
-      url: `/notificaciones/${notificacion.id}/leida`,
-    });
-    if (!resultado.ok) {
-      setNotificaciones((actuales) =>
-        actuales.map((n) => (n.id === notificacion.id ? { ...n, leida: false } : n)),
-      );
-    }
-    return resultado;
-  };
+  const marcarLeida = (notificacion: Notificacion) => marcar.mutateAsync(notificacion);
 
   const abrir = (notificacion: Notificacion) => {
-    if (!notificacion.leida) void marcarLeida(notificacion);
+    if (!notificacion.leida) marcar.mutate(notificacion);
     const viajeId = viajeDeNotificacion(notificacion);
     if (viajeId) {
       router.push(
@@ -103,14 +57,15 @@ export default function NotificacionesScreen() {
     if (pendientes.length === 0 || marcandoTodas) return;
     setMarcandoTodas(true);
     try {
-      const resultados = await Promise.all(pendientes.map(marcarLeida));
-      if (resultados.some((r) => !r.ok)) {
-        Alert.alert('Error', 'Algunos avisos no se pudieron marcar como leídos.');
-      } else if (resultados.some((r) => r.offline)) {
-        Alert.alert(
-          'Sin conexión',
-          'Los avisos se marcarán como leídos cuando vuelva la red.',
-        );
+      const resultados = await Promise.allSettled(pendientes.map(marcarLeida));
+      if (resultados.some((r) => r.status === 'rejected')) {
+        mostrar('Algunos avisos no se pudieron marcar como leídos.', { tipo: 'error' });
+      } else if (
+        resultados.some((r) => r.status === 'fulfilled' && r.value.offline)
+      ) {
+        mostrar('Sin conexión: los avisos se marcarán como leídos cuando vuelva la red.', {
+          tipo: 'info',
+        });
       }
     } finally {
       setMarcandoTodas(false);
@@ -129,10 +84,7 @@ export default function NotificacionesScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refrescando}
-            onRefresh={() => {
-              setRefrescando(true);
-              void cargar();
-            }}
+            onRefresh={() => void refrescar()}
             colors={['#087A35']}
           />
         }>
@@ -154,10 +106,7 @@ export default function NotificacionesScreen() {
         </View>
 
         {cargando && (
-          <View style={styles.estado}>
-            <ActivityIndicator size="large" color="#087A35" />
-            <Text style={styles.estadoTexto}>Consultando notificaciones...</Text>
-          </View>
+          <SkeletonLista variante="lista" cantidad={4} />
         )}
 
         {!cargando && notificaciones.length === 0 && (
@@ -223,8 +172,6 @@ const styles = StyleSheet.create({
   },
   titulo: { color: '#1F2937', fontSize: 22, fontWeight: '800' },
   marcarTodas: { color: '#087A35', fontSize: 13, fontWeight: '600' },
-  estado: { alignItems: 'center', padding: 35 },
-  estadoTexto: { color: '#6B7280', marginTop: 12 },
   vacio: {
     alignItems: 'center',
     padding: 25,

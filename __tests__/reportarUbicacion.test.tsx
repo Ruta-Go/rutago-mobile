@@ -38,11 +38,16 @@ jest.mock('@/components/mapa/MapaIntegrado', () => ({
   MapaIntegrado: () => null,
 }));
 
-import { Alert } from 'react-native';
+const mockMostrar = jest.fn();
+jest.mock('@/components/ui/Toast', () => ({
+  ToastProvider: ({ children }: { children: unknown }) => children,
+  useToast: () => ({ mostrar: mockMostrar, ocultar: jest.fn() }),
+}));
+
 import * as Location from 'expo-location';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
-import ReportarUbicacionScreen from '@/app/reportar-ubicacion';
+import ReportarUbicacionScreen from '@/app/conductor/mapa';
 import { api } from '@/services/api';
 import { mutarConCola } from '@/services/colaOffline';
 
@@ -71,7 +76,6 @@ function errorHttp(status: number, message: string) {
 }
 
 describe('reportar ubicación: monitoreo en primer plano', () => {
-  let alerta: jest.SpyInstance;
   let quitar: jest.Mock;
   let alRecibirPosicion: CallbackPosicion | null;
 
@@ -79,7 +83,6 @@ describe('reportar ubicación: monitoreo en primer plano', () => {
     jest.clearAllMocks();
     alRecibirPosicion = null;
     quitar = jest.fn();
-    alerta = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
 
     obtener.mockImplementation(async (url: string) => {
       if (url === '/viajes/me/mis-viajes') return { data: { data: [viajeActivo] } };
@@ -137,9 +140,9 @@ describe('reportar ubicación: monitoreo en primer plano', () => {
     await enviarPosicion();
 
     await waitFor(() => expect(quitar).toHaveBeenCalledTimes(1));
-    expect(alerta).toHaveBeenCalledWith(
-      'Monitoreo detenido',
+    expect(mockMostrar).toHaveBeenCalledWith(
       expect.stringContaining('Ese vehículo no está asignado a un viaje tuyo.'),
+      expect.objectContaining({ tipo: 'error' }),
     );
     expect(await screen.findByText('Reportar cada 10 segundos')).toBeTruthy();
   });
@@ -153,13 +156,13 @@ describe('reportar ubicación: monitoreo en primer plano', () => {
     });
 
     await iniciarMonitoreo();
-    alerta.mockClear();
+    mockMostrar.mockClear();
     await enviarPosicion();
     await enviarPosicion();
 
     await waitFor(() => expect(ejecutar).toHaveBeenCalledTimes(2));
     expect(quitar).not.toHaveBeenCalled();
-    expect(alerta).not.toHaveBeenCalled();
+    expect(mockMostrar).not.toHaveBeenCalled();
   });
 
   it('no inicia el monitoreo si el GPS está apagado', async () => {
@@ -169,9 +172,9 @@ describe('reportar ubicación: monitoreo en primer plano', () => {
     await fireEvent.press(await screen.findByText('Reportar cada 10 segundos'));
 
     await waitFor(() =>
-      expect(alerta).toHaveBeenCalledWith(
-        'Ubicación desactivada',
-        'Activa el GPS del dispositivo.',
+      expect(mockMostrar).toHaveBeenCalledWith(
+        'Ubicación desactivada: activa el GPS del dispositivo.',
+        { tipo: 'advertencia' },
       ),
     );
     expect(vigilar).not.toHaveBeenCalled();

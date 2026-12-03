@@ -1,17 +1,19 @@
 import { useEffect } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import { TabBarPorRol } from '@/components/navegacion/TabBarPorRol';
-import { ToastProvider } from '@/components/ui';
+import { BloqueoBiometrico } from '@/components/seguridad/BloqueoBiometrico';
+import { AvisoConexion, ToastProvider } from '@/components/ui';
 import { ROLES } from '@/constants/roles';
 import { Colores } from '@/constants/tema';
 import { SesionProvider, useSesion } from '@/hooks/useSesion';
 import { useSincronizacionUniones } from '@/hooks/useSincronizacionUniones';
 import { iniciarSincronizacionAutomatica } from '@/services/colaOffline';
+import { clienteConsultas } from '@/services/consultas';
 import { FUENTES_ICONOS } from '@/services/fuentes';
 import { GestorNotificaciones } from '@/components/notificaciones/GestorNotificaciones';
 
@@ -19,9 +21,8 @@ void SplashScreen.preventAutoHideAsync();
 
 function Navegador() {
   const { token, usuario, cargando } = useSesion();
-  const rolId = Number(usuario?.rolId ?? usuario?.rol?.id);
   const autenticado = Boolean(token);
-  const esAdministrador = autenticado && rolId === ROLES.ADMINISTRADOR;
+  const rolId = Number(usuario?.rolId ?? usuario?.rol?.id);
 
   if (cargando) {
     return (
@@ -32,35 +33,41 @@ function Navegador() {
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={!autenticado} redirectTo="/dashboard">
-        <Stack.Screen name="index" />
-        <Stack.Screen name="iniciar-sesion" />
-        <Stack.Screen name="registro" />
-        <Stack.Screen name="recuperar-password" />
-      </Stack.Protected>
+    <BloqueoBiometrico>
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Protected guard={!autenticado} redirectTo="/dashboard">
+          <Stack.Screen name="index" />
+          <Stack.Screen name="iniciar-sesion" />
+          <Stack.Screen name="registro" />
+          <Stack.Screen name="recuperar-password" />
+        </Stack.Protected>
 
-      <Stack.Protected guard={autenticado} redirectTo="/">
-        <Stack.Screen name="dashboard" />
-        <Stack.Screen name="buscar-viajes" />
-        <Stack.Screen name="crear-viaje" />
-        <Stack.Screen name="viajes-disponibles" />
-        <Stack.Screen name="aceptar-viaje" />
-        <Stack.Screen name="mis-viajes" />
-        <Stack.Screen name="detalle-viaje" />
-        <Stack.Screen name="mis-solicitudes" />
-        <Stack.Screen name="mi-perfil" />
-        <Stack.Screen name="notificaciones" />
-        <Stack.Screen name="reportar-ubicacion" />
-      </Stack.Protected>
+        <Stack.Protected guard={autenticado} redirectTo="/">
+          <Stack.Screen name="dashboard" />
+          <Stack.Screen name="detalle-viaje" />
+          <Stack.Screen name="notificaciones" />
 
-      <Stack.Protected guard={esAdministrador} redirectTo="/dashboard">
-        <Stack.Screen name="panel-gestion" />
-        <Stack.Screen name="gestion" />
-        <Stack.Screen name="gestion-detalle" />
-        <Stack.Screen name="crear-notificacion" />
-      </Stack.Protected>
-    </Stack>
+          <Stack.Protected guard={rolId === ROLES.PASAJERO} redirectTo="/dashboard">
+            <Stack.Screen name="pasajero" />
+            <Stack.Screen name="crear-viaje" />
+            <Stack.Screen name="viajes-disponibles" />
+          </Stack.Protected>
+
+          <Stack.Protected guard={rolId === ROLES.CONDUCTOR} redirectTo="/dashboard">
+            <Stack.Screen name="conductor" />
+            <Stack.Screen name="aceptar-viaje" />
+          </Stack.Protected>
+
+          <Stack.Protected guard={rolId === ROLES.ADMINISTRADOR} redirectTo="/dashboard">
+            <Stack.Screen name="admin" />
+            <Stack.Screen name="gestion" />
+            <Stack.Screen name="gestion-detalle" />
+            <Stack.Screen name="crear-notificacion" />
+            <Stack.Screen name="mi-perfil" />
+          </Stack.Protected>
+        </Stack.Protected>
+      </Stack>
+    </BloqueoBiometrico>
   );
 }
 
@@ -78,27 +85,27 @@ export default function RootLayout() {
   }, [fuentesListas, errorFuentes]);
 
   return (
-    <ToastProvider>
-      <SesionProvider>
-        <StatusBar style="dark" />
-        <GestorNotificaciones />
-        <View style={styles.contenedorAplicacion}>
-          <View style={styles.franjaIdentidad} />
-          {!fuentesListas && !errorFuentes ? (
-            <View style={styles.cargando}>
-              <ActivityIndicator size="large" color={Colores.primario} />
-            </View>
-          ) : (
-            <>
+    <QueryClientProvider client={clienteConsultas}>
+      <ToastProvider>
+        <SesionProvider>
+          <StatusBar style="dark" />
+          <GestorNotificaciones />
+          <View style={styles.contenedorAplicacion}>
+            <View style={styles.franjaIdentidad} />
+            <AvisoConexion />
+            {!fuentesListas && !errorFuentes ? (
+              <View style={styles.cargando}>
+                <ActivityIndicator size="large" color={Colores.primario} />
+              </View>
+            ) : (
               <View style={styles.cuerpo}>
                 <Navegador />
               </View>
-              <TabBarPorRol />
-            </>
-          )}
-        </View>
-      </SesionProvider>
-    </ToastProvider>
+            )}
+          </View>
+        </SesionProvider>
+      </ToastProvider>
+    </QueryClientProvider>
   );
 }
 

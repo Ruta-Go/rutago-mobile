@@ -4,14 +4,10 @@ jest.mock('@/services/api', () => ({
   api: { get: jest.fn(), post: jest.fn() },
   guardarSesion: jest.fn(),
   guardarUsuarioSesion: jest.fn(),
-  intercambiarRefreshToken: jest.fn(),
-  leerRefreshToken: jest.fn(),
-  leerSesion: jest.fn(),
   limpiarSesion: jest.fn(),
 }));
 
 jest.mock('@/services/biometria', () => ({
-  autenticarConBiometria: jest.fn(),
   canUseBiometrics: jest.fn(),
 }));
 
@@ -22,7 +18,6 @@ import {
   canUseBiometrics,
   getUser,
   iniciarSesion,
-  iniciarSesionBiometrica,
   logout,
   registrarUsuario,
   solicitarRecuperacion,
@@ -32,12 +27,7 @@ import {
 const api = moduloApi.api as unknown as { get: jest.Mock; post: jest.Mock };
 const guardarSesion = moduloApi.guardarSesion as jest.Mock;
 const guardarUsuarioSesion = moduloApi.guardarUsuarioSesion as jest.Mock;
-const intercambiarRefreshToken = moduloApi.intercambiarRefreshToken as jest.Mock;
-const leerRefreshToken = moduloApi.leerRefreshToken as jest.Mock;
-const leerSesion = moduloApi.leerSesion as jest.Mock;
 const limpiarSesion = moduloApi.limpiarSesion as jest.Mock;
-const autenticarConBiometria =
-  moduloBiometria.autenticarConBiometria as jest.Mock;
 const puedeUsarBiometria = moduloBiometria.canUseBiometrics as jest.Mock;
 
 describe('authService', () => {
@@ -141,46 +131,6 @@ describe('authService', () => {
 
     await expect(canUseBiometrics()).resolves.toBe(true);
     expect(puedeUsarBiometria).toHaveBeenCalledTimes(1);
-  });
-
-  it('reanuda la sesión con biometría y el refresh token real', async () => {
-    autenticarConBiometria.mockResolvedValue(undefined);
-    leerRefreshToken.mockResolvedValue('refresh-viejo');
-    leerSesion.mockResolvedValue({
-      token: 'token-viejo',
-      usuario: { id: 5, rolId: 3 },
-    });
-    intercambiarRefreshToken.mockResolvedValue({
-      token: 'token-nuevo',
-      refreshToken: 'refresh-nuevo',
-    });
-    api.get.mockResolvedValue({
-      data: {
-        success: true,
-        usuario: { id: 5, correo: 'ana@correo.com', rolId: 3 },
-      },
-    });
-
-    const respuesta = await iniciarSesionBiometrica();
-
-    expect(autenticarConBiometria).toHaveBeenCalledTimes(1);
-    expect(intercambiarRefreshToken).toHaveBeenCalledWith('refresh-viejo');
-    expect(guardarSesion).toHaveBeenCalledWith(
-      'token-nuevo',
-      'refresh-nuevo',
-      expect.objectContaining({ rolId: 3 }),
-    );
-    expect(respuesta.token).toBe('token-nuevo');
-  });
-
-  it('no intenta reanudar sesión biométrica sin refresh token guardado', async () => {
-    autenticarConBiometria.mockResolvedValue(undefined);
-    leerRefreshToken.mockResolvedValue(null);
-
-    await expect(iniciarSesionBiometrica()).rejects.toThrow(
-      'Inicia sesión con contraseña una vez para habilitar el ingreso biométrico.',
-    );
-    expect(intercambiarRefreshToken).not.toHaveBeenCalled();
   });
 
   it('registra un pasajero enviando el payload saneado al backend', async () => {

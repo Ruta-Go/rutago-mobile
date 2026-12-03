@@ -1,0 +1,149 @@
+import { useEffect, type ReactNode } from 'react';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { router } from 'expo-router';
+
+import { SkeletonLista, useToast } from '@/components/ui';
+import { useSolicitudesConductor } from '@/hooks/useViajes';
+import type { Viaje } from '@/types/rutago';
+import { fechaLegible, nombreEstado, tituloRuta } from '@/utils/viajes';
+import { mensajeDeError } from '@/utils/mensajes';
+
+export default function SolicitudesConductor({ cabecera }: { cabecera?: ReactNode }) {
+  const { solicitudes, cargando, refrescando, error, refrescar } = useSolicitudesConductor();
+  const { mostrar } = useToast();
+
+  useEffect(() => {
+    if (error) mostrar(mensajeDeError(error), { tipo: 'error' });
+  }, [error, mostrar]);
+
+  const aceptar = (viaje: Viaje) => {
+    router.push({ pathname: '/aceptar-viaje', params: { viajeId: String(viaje.id) } });
+  };
+
+  return (
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.contenido}
+      refreshControl={
+        <RefreshControl
+          refreshing={refrescando}
+          onRefresh={() => void refrescar()}
+          colors={['#087A35']}
+        />
+      }>
+      {cabecera}
+
+      {cargando && (
+        <SkeletonLista variante="tarjeta" cantidad={3} />
+      )}
+
+      {!cargando && solicitudes.length === 0 && (
+        <View style={styles.vacio}>
+          <Text style={styles.icono}>📋</Text>
+          <Text style={styles.vacioTitulo}>No hay solicitudes pendientes</Text>
+          <Text style={styles.vacioTexto}>
+            Cuando haya viajes esperando conductor, aparecerán aquí.
+          </Text>
+        </View>
+      )}
+
+      {!cargando &&
+        solicitudes.map((viaje) => {
+          const ocupados = viaje.pasajeros?.length ?? 0;
+          const capacidad = viaje.vehiculo?.capacidadPasajeros;
+          return (
+            <View key={viaje.id} style={styles.tarjeta}>
+              <View style={styles.cabecera}>
+                <Text style={styles.nombreRuta}>{tituloRuta(viaje)}</Text>
+                <Text style={styles.estadoChip}>{nombreEstado(viaje)}</Text>
+              </View>
+
+              <Text style={styles.dato}>Solicitud #{viaje.id}</Text>
+              <Text style={styles.dato}>
+                Horario: {viaje.horario?.horaSalida ?? 'No disponible'}
+              </Text>
+              <Text style={styles.dato}>Fecha: {fechaLegible(viaje.createdAt)}</Text>
+              <Text style={styles.dato}>
+                Ocupación: {ocupados}
+                {capacidad != null ? ` / ${capacidad}` : ''}
+              </Text>
+
+              <Pressable
+                testID={`aceptar-${viaje.id}`}
+                style={styles.boton}
+                onPress={() => aceptar(viaje)}>
+                <Text style={styles.textoBoton}>Aceptar viaje</Text>
+              </Pressable>
+            </View>
+          );
+        })}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
+  contenido: { padding: 24, paddingTop: 52 },
+  vacio: {
+    alignItems: 'center',
+    padding: 25,
+    marginTop: 28,
+    backgroundColor: '#E6F4EC',
+    borderRadius: 15,
+  },
+  icono: { fontSize: 38 },
+  vacioTitulo: { color: '#087A35', fontWeight: '800', fontSize: 16, marginTop: 12 },
+  vacioTexto: {
+    color: '#687385',
+    textAlign: 'center',
+    fontSize: 13,
+    marginTop: 8,
+    lineHeight: 20,
+  },
+  tarjeta: {
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 15,
+    padding: 18,
+    marginTop: 20,
+    backgroundColor: '#FFFFFF',
+  },
+  cabecera: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 10,
+  },
+  nombreRuta: {
+    color: '#087A35',
+    fontSize: 17,
+    fontWeight: '800',
+    flex: 1,
+    marginRight: 8,
+  },
+  estadoChip: {
+    color: '#202936',
+    fontSize: 11,
+    fontWeight: '700',
+    backgroundColor: '#E6F4EC',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 10,
+  },
+  dato: { color: '#374151', fontSize: 14, marginBottom: 7 },
+  boton: {
+    backgroundColor: '#087A35',
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginTop: 14,
+  },
+  textoBoton: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+});

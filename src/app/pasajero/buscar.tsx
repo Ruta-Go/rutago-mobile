@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Linking,
   ScrollView,
   StyleSheet,
@@ -10,32 +9,25 @@ import {
   View,
 } from 'react-native';
 import * as Location from 'expo-location';
-import { isAxiosError, type AxiosError } from 'axios';
-import { router, Stack } from 'expo-router';
+import { router } from 'expo-router';
 
 import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
-import { volverSeguro } from '@/utils/navegacion';
+import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
+import { ConfirmModal, SkeletonLista, useToast } from '@/components/ui';
+import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 
-import { api, extraerLista } from '../services/api';
+import {
+  buscarRutasCercanas,
+  buscarRutasPorParadas,
+  listarBarrios,
+  type BarrioCatalogo,
+  type RutaEncontrada,
+} from '@/services/catalogos';
+import { mensajeDeError } from '@/utils/mensajes';
 
-/** Contrato real de /rutas/destino: horarios es un arreglo de horas (string). */
-type Ruta = {
-  id: number;
-  nombre?: string;
-  origen?: { nombre?: string };
-  destino?: { nombre?: string };
-  descripcion?: string;
-  distanciaKm?: number;
-  tiempoEstimadoMinutos?: number;
-  costo?: number | null;
-  horarios?: string[] | null;
-  distanciaMetros?: number;
-  paradas?: string[];
-};
+type Ruta = RutaEncontrada;
 
 const UNIVERSIDAD = 'Universidad del Pacífico';
-
-type BarrioCatalogo = { id: number; nombre: string; comuna?: { nombre?: string } };
 
 export default function BuscarViajesScreen() {
   const [origen, setOrigen] = useState(UNIVERSIDAD);
@@ -49,16 +41,17 @@ export default function BuscarViajesScreen() {
     longitud: number;
   } | null>(null);
   const [motorGeo, setMotorGeo] = useState<string | null>(null);
+  const [errorDestino, setErrorDestino] = useState<string | null>(null);
+  const [pedirAjustes, setPedirAjustes] = useState(false);
+  const { mostrar } = useToast();
 
   /** Catálogo real del backend: barrios de Buenaventura con su comuna. */
   useEffect(() => {
     let activo = true;
     const cargar = async () => {
       try {
-        const respuesta = await api.get<unknown>('/barrios', {
-          params: { paginaActual: 1, registrosPorPagina: 100 },
-        });
-        if (activo) setBarrios(extraerLista<BarrioCatalogo>(respuesta.data));
+        const lista = await listarBarrios();
+        if (activo) setBarrios(lista);
       } catch (error) {
         console.error('No se pudo cargar el catálogo de barrios:', error);
       }
@@ -75,7 +68,7 @@ export default function BuscarViajesScreen() {
 
   const buscarViajes = async () => {
     if (!origen.trim() || !destino.trim()) {
-      Alert.alert('Datos incompletos', 'Ingresa el origen y el destino.');
+      setErrorDestino('Elige el destino.');
       return;
     }
 
@@ -84,31 +77,10 @@ export default function BuscarViajesScreen() {
       setBusquedaRealizada(false);
       setResultados([]);
 
-      const respuesta = await api.get<unknown>('/rutas/por-paradas', {
-        params: { origen: origen.trim(), destino: destino.trim() },
-      });
-
-      setResultados(extraerLista<Ruta>(respuesta.data));
+      setResultados(await buscarRutasPorParadas(origen.trim(), destino.trim()));
       setBusquedaRealizada(true);
     } catch (error) {
-      if (isAxiosError(error) && error.response?.status === 404) {
-        setResultados([]);
-        setBusquedaRealizada(true);
-        return;
-      }
-
-      const err = error as AxiosError<{ message?: string }>;
-      console.error(
-        'Error al buscar viajes:',
-        err.response?.status,
-        err.response?.data,
-      );
-
-      Alert.alert(
-        'Error de búsqueda',
-        err.response?.data?.message ??
-          `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`,
-      );
+      mostrar(mensajeDeError(error), { tipo: 'error' });
     } finally {
       setCargando(false);
     }
@@ -122,29 +94,20 @@ export default function BuscarViajesScreen() {
       const permiso = await Location.requestForegroundPermissionsAsync();
       if (permiso.status !== 'granted') {
         if (permiso.canAskAgain) {
-          Alert.alert(
-            'Permiso de ubicación',
-            'Debes permitir el uso de la ubicación para buscar rutas cercanas reales.',
-          );
+          mostrar('Debes permitir el uso de la ubicación para buscar rutas cercanas.', {
+            tipo: 'advertencia',
+          });
         } else {
-          Alert.alert(
-            'Permiso de ubicación bloqueado',
-            'Negaste el permiso de ubicación. Actívalo desde los ajustes del teléfono para buscar rutas cercanas.',
-            [
-              { text: 'Ahora no', style: 'cancel' },
-              { text: 'Abrir ajustes', onPress: () => void Linking.openSettings() },
-            ],
-          );
+          setPedirAjustes(true);
         }
         return;
       }
 
       const gpsActivo = await Location.hasServicesEnabledAsync();
       if (!gpsActivo) {
-        Alert.alert(
-          'Ubicación desactivada',
-          'Activa el GPS del dispositivo para buscar rutas cercanas.',
-        );
+        mostrar('Ubicación desactivada: activa el GPS para buscar rutas cercanas.', {
+          tipo: 'advertencia',
+        });
         return;
       }
 
@@ -154,24 +117,13 @@ export default function BuscarViajesScreen() {
       const latitud = posicion.coords.latitude;
       const longitud = posicion.coords.longitude;
 
-      const respuesta = await api.post<unknown>('/rutas/cercanas', {
-        latitud,
-        longitud,
-        radioMetros: 15000,
-        limite: 20,
-      });
-      const cuerpo = respuesta.data as { motor?: string };
-      setMotorGeo(cuerpo?.motor ?? null);
+      const { rutas, motor } = await buscarRutasCercanas(latitud, longitud);
+      setMotorGeo(motor);
       setUbicacion({ latitud, longitud });
-      setResultados(extraerLista<Ruta>(respuesta.data));
+      setResultados(rutas);
       setBusquedaRealizada(true);
     } catch (error) {
-      const err = error as AxiosError<{ message?: string }>;
-      Alert.alert(
-        'No se pudo buscar',
-        err.response?.data?.message ??
-          `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`,
-      );
+      mostrar(mensajeDeError(error), { tipo: 'error' });
     } finally {
       setCargando(false);
     }
@@ -190,21 +142,31 @@ export default function BuscarViajesScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ headerShown: false }} />
-
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.contenido}
         keyboardShouldPersistTaps="handled">
-        <Pressable style={styles.volver} onPress={() => volverSeguro()}>
-          <Text style={styles.volverTexto}>← Volver</Text>
-        </Pressable>
+        <EncabezadoPestana
+          titulo="Buscar viajes"
+          subtitulo="Encuentra un viaje que se adapte a tu destino"
+        />
 
-        <Text style={styles.marca}>RUTA GO</Text>
-        <Text style={styles.titulo}>Buscar viajes</Text>
-        <Text style={styles.descripcion}>
-          Encuentra un viaje que se adapte a tu destino
-        </Text>
+        <View style={styles.accesos}>
+          <Pressable
+            testID="acceso-disponibles"
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.acceso, pressed && styles.accesoPresionado]}
+            onPress={() => router.push('/viajes-disponibles')}>
+            <Text style={styles.accesoTexto}>Viajes disponibles</Text>
+          </Pressable>
+          <Pressable
+            testID="acceso-solicitar"
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.acceso, pressed && styles.accesoPresionado]}
+            onPress={() => router.push('/crear-viaje')}>
+            <Text style={styles.accesoTexto}>Solicitar viaje</Text>
+          </Pressable>
+        </View>
 
         <View style={styles.tarjeta}>
           <Text style={styles.etiqueta}>Barrio o punto de origen</Text>
@@ -241,7 +203,10 @@ export default function BuscarViajesScreen() {
               <Pressable
                 key={`destino-${nombre}`}
                 testID={`destino-${nombre}`}
-                onPress={() => setDestino(nombre)}
+                onPress={() => {
+                  setDestino(nombre);
+                  setErrorDestino(null);
+                }}
                 style={[
                   styles.opcion,
                   destino === nombre && styles.opcionSeleccionada,
@@ -256,6 +221,11 @@ export default function BuscarViajesScreen() {
               </Pressable>
             ))}
           </ScrollView>
+          {errorDestino ? (
+            <Text accessibilityRole="alert" style={styles.error}>
+              {errorDestino}
+            </Text>
+          ) : null}
 
           <Pressable
             style={({ pressed }) => [
@@ -305,12 +275,7 @@ export default function BuscarViajesScreen() {
         <Text style={styles.resultados}>Viajes disponibles</Text>
 
         {cargando && (
-          <View style={styles.estado}>
-            <ActivityIndicator size="large" color="#087A35" />
-            <Text style={styles.estadoTexto}>
-              Consultando rutas disponibles...
-            </Text>
-          </View>
+          <SkeletonLista variante="tarjeta" cantidad={3} />
         )}
 
         {!cargando && busquedaRealizada && resultados.length === 0 && (
@@ -395,11 +360,29 @@ export default function BuscarViajesScreen() {
             </View>
           ))}
       </ScrollView>
+
+      <ConfirmModal
+        visible={pedirAjustes}
+        titulo="Permiso de ubicación bloqueado"
+        mensaje="Actívalo desde los ajustes del teléfono para buscar rutas cercanas."
+        textoCerrar="Ahora no"
+        textoConfirmar="Abrir ajustes"
+        onCerrar={() => setPedirAjustes(false)}
+        onConfirmar={() => {
+          setPedirAjustes(false);
+          void Linking.openSettings();
+        }}
+      />
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  error: {
+    color: Colores.error,
+    fontSize: Tipografia.ayuda,
+    marginTop: Espacios.xs,
+  },
   container: {
     flex: 1,
     backgroundColor: '#FFFFFF',
@@ -409,31 +392,24 @@ const styles = StyleSheet.create({
     paddingTop: 45,
     paddingBottom: 35,
   },
-  volver: {
-    alignSelf: 'flex-start',
-    marginBottom: 18,
+  accesos: {
+    flexDirection: 'row',
+    gap: Espacios.sm,
   },
-  volverTexto: {
-    color: '#087A35',
-    fontSize: 14,
+  acceso: {
+    flex: 1,
+    paddingVertical: Espacios.md,
+    borderRadius: Radios.medio,
+    backgroundColor: Colores.primarioSuave,
+    alignItems: 'center',
+  },
+  accesoPresionado: {
+    opacity: 0.8,
+  },
+  accesoTexto: {
+    color: Colores.primario,
+    fontSize: Tipografia.etiqueta,
     fontWeight: '700',
-  },
-  marca: {
-    color: '#087A35',
-    fontSize: 22,
-    fontWeight: '900',
-    letterSpacing: 4,
-  },
-  titulo: {
-    color: '#202936',
-    fontSize: 27,
-    fontWeight: '800',
-    marginTop: 24,
-  },
-  descripcion: {
-    color: '#687385',
-    fontSize: 14,
-    marginTop: 8,
   },
   tarjeta: {
     marginTop: 28,
@@ -512,14 +488,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginTop: 32,
     marginBottom: 15,
-  },
-  estado: {
-    alignItems: 'center',
-    padding: 30,
-  },
-  estadoTexto: {
-    color: '#687385',
-    marginTop: 12,
   },
   vacio: {
     alignItems: 'center',

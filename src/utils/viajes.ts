@@ -1,3 +1,4 @@
+import type { PuntoMapa } from '@/components/mapa/MapaIntegrado';
 import type { Viaje } from '@/types/rutago';
 
 export const ESTADO_VIAJE = {
@@ -50,4 +51,45 @@ export function fechaLegible(valor?: string): string {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+function esPar(valor: unknown): valor is [unknown, unknown] {
+  return Array.isArray(valor) && valor.length >= 2;
+}
+
+/**
+ * La web guarda `rutaGeometria` como lista de [latitud, longitud] (ya trazada por OSRM);
+ * GeoJSON (LineString o Feature) usa [longitud, latitud].
+ */
+export function trazoDeRuta(geometria?: string | null): PuntoMapa[] {
+  if (!geometria) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(geometria);
+  } catch {
+    return [];
+  }
+
+  let pares: unknown;
+  let ordenGeoJson = false;
+  if (Array.isArray(parsed)) {
+    pares = parsed;
+  } else if (parsed && typeof parsed === 'object') {
+    const objeto = parsed as {
+      type?: string;
+      coordinates?: unknown;
+      geometry?: { coordinates?: unknown };
+    };
+    pares = objeto.type === 'Feature' ? objeto.geometry?.coordinates : objeto.coordinates;
+    ordenGeoJson = true;
+  }
+  if (!Array.isArray(pares)) return [];
+
+  return pares
+    .filter(esPar)
+    .map(([a, b]) => {
+      const [latitud, longitud] = ordenGeoJson ? [b, a] : [a, b];
+      return { latitud: Number(latitud), longitud: Number(longitud), tipo: 'ruta' as const };
+    })
+    .filter((punto) => Number.isFinite(punto.latitud) && Number.isFinite(punto.longitud));
 }

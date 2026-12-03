@@ -1,5 +1,20 @@
+import { isAxiosError } from 'axios';
+
 /** Texto de contacto que debe acompañar a todo mensaje de error de la app. */
 export const CONTACTO_ERROR = 'Llamar a ANGEL ESTUPIÑAN';
+
+export function mensajeDeError(
+  error: unknown,
+  respaldo = 'No se pudo completar la operación.',
+): string {
+  if (isAxiosError<{ message?: string; error?: string }>(error)) {
+    const datos = error.response?.data;
+    if (datos?.message) return datos.message;
+    if (datos?.error) return datos.error;
+    return `Error ${error.response?.status ?? 'de conexión'}: ${error.message}`;
+  }
+  return textoDeError(error, respaldo);
+}
 
 /** Normaliza un error cualquiera a un texto legible para el usuario. */
 export function textoDeError(error: unknown, respaldo: string): string {

@@ -1,3 +1,5 @@
+export { AvisoConexion } from '@/components/ui/AvisoConexion';
+
 export { Button } from '@/components/ui/Button';
 export type {
   ButtonProps,
@@ -17,8 +19,8 @@ export type { ConfirmModalProps } from '@/components/ui/ConfirmModal';
 export { Modal } from '@/components/ui/Modal';
 export type { ModalProps } from '@/components/ui/Modal';
 
-export { Skeleton, SkeletonLista } from '@/components/ui/Skeleton';
-export type { SkeletonProps } from '@/components/ui/Skeleton';
+export { Skeleton, SkeletonLista, SkeletonTarjeta } from '@/components/ui/Skeleton';
+export type { SkeletonProps, VarianteSkeleton } from '@/components/ui/Skeleton';
 
 export { Spinner } from '@/components/ui/Spinner';
 export type { SpinnerProps, TamanoSpinner } from '@/components/ui/Spinner';

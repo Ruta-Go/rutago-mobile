@@ -14,6 +14,9 @@ export type PuntoMapa = {
 type Propiedades = {
   puntos?: PuntoMapa[];
   trazo?: PuntoMapa[];
+  /** Nombres para los pines de inicio y fin del trazo. */
+  inicio?: string;
+  fin?: string;
   altura?: number;
 };
 
@@ -34,15 +37,39 @@ function puntosValidos(puntos: PuntoMapa[] = []): PuntoMapa[] {
   );
 }
 
-function construirHtml(puntos: PuntoMapa[], trazo: PuntoMapa[]): string {
+const ENTIDADES_HTML: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
+/** Leaflet interpreta el contenido del popup como HTML; los textos vienen del backend. */
+function textoSeguro(texto: string): string {
+  return texto.slice(0, 80).replace(/[&<>"']/g, (caracter) => ENTIDADES_HTML[caracter]);
+}
+
+function construirHtml(
+  puntos: PuntoMapa[],
+  trazo: PuntoMapa[],
+  inicio?: string,
+  fin?: string,
+): string {
   const datos = JSON.stringify({
+    bus: { fondo: Colores.carbon, icono: Colores.secundario },
+    extremos: {
+      inicio: { etiqueta: textoSeguro(`Inicio: ${inicio ?? 'Origen'}`), color: Colores.primario },
+      fin: { etiqueta: textoSeguro(`Fin: ${fin ?? 'Destino'}`), color: Colores.error },
+    },
     puntos: puntos.map((punto) => ({
       lat: punto.latitud,
       lng: punto.longitud,
-      etiqueta: (punto.etiqueta ?? 'Ubicación').slice(0, 80),
+      etiqueta: textoSeguro(punto.etiqueta ?? 'Ubicación'),
       color: COLORES_MARCADOR[punto.tipo ?? 'vehiculo'],
+      bus: (punto.tipo ?? 'vehiculo') === 'vehiculo',
     })),
-    trazo: puntosValidos(trazo).map((punto) => [punto.longitud, punto.latitud]),
+    trazo: puntosValidos(trazo).map((punto) => [punto.latitud, punto.longitud]),
   }).replace(/</g, '\\u003c');
 
   return `<!DOCTYPE html>
@@ -69,13 +96,43 @@ function construirHtml(puntos: PuntoMapa[], trazo: PuntoMapa[]): string {
         attribution: '&copy; OpenStreetMap contributors'
       }).addTo(mapa);
 
+      function agregarPin(posicion, extremo) {
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="38" viewBox="0 0 20 32">'
+          + '<path d="M10 0C4.5 0 0 4.5 0 10c0 7.5 10 22 10 22s10-14.5 10-22C20 4.5 15.5 0 10 0Z" fill="'
+          + extremo.color + '" stroke="#fff" stroke-width="1.2"/><circle cx="10" cy="10" r="4" fill="#fff"/></svg>';
+        const icono = L.divIcon({ className: '', html: svg, iconSize: [24, 38], iconAnchor: [12, 38], popupAnchor: [0, -34] });
+        L.marker(posicion, { icon: icono }).addTo(mapa).bindPopup(extremo.etiqueta);
+      }
+
       const limites = [];
       if (datos.trazo.length > 1) {
         L.polyline(datos.trazo, { color: '#F5B700', weight: 5, opacity: 0.9 }).addTo(mapa);
         datos.trazo.forEach(function (p) { limites.push(p); });
+        agregarPin(datos.trazo[0], datos.extremos.inicio);
+        agregarPin(datos.trazo[datos.trazo.length - 1], datos.extremos.fin);
       }
 
+      // Trazado del ícono "bus" de Material Design Icons.
+      const TRAZO_BUS = 'M18,11H6V6H18M16.5,17A1.5,1.5 0 0,1 15,15.5A1.5,1.5 0 0,1 16.5,14A1.5,1.5 0 0,1 18,15.5A1.5,1.5 0 0,1 16.5,17M7.5,17A1.5,1.5 0 0,1 6,15.5A1.5,1.5 0 0,1 7.5,14A1.5,1.5 0 0,1 9,15.5A1.5,1.5 0 0,1 7.5,17M4,16C4,16.88 4.39,17.67 5,18.22V20A1,1 0 0,0 6,21H7A1,1 0 0,0 8,20V19H16V20A1,1 0 0,0 17,21H18A1,1 0 0,0 19,20V18.22C19.61,17.67 20,16.88 20,16V6C20,2.5 16.42,2 12,2C7.58,2 4,2.5 4,6V16Z';
+
       datos.puntos.forEach(function (punto) {
+        if (punto.bus) {
+          const iconoBus = L.divIcon({
+            className: '',
+            html: '<div style="width:32px;height:32px;border-radius:50%;background:' + datos.bus.fondo
+              + ';border:3px solid white;box-shadow:0 1px 6px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center">'
+              + '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"><path fill="'
+              + datos.bus.icono + '" d="' + TRAZO_BUS + '"/></svg></div>',
+            iconSize: [32, 32],
+            iconAnchor: [16, 16],
+            popupAnchor: [0, -16]
+          });
+          L.marker([punto.lat, punto.lng], { icon: iconoBus, zIndexOffset: 1000 })
+            .addTo(mapa)
+            .bindPopup(punto.etiqueta);
+          limites.push([punto.lat, punto.lng]);
+          return;
+        }
         const icono = L.divIcon({
           className: '',
           html: '<div style="width:18px;height:18px;border-radius:50%;background:'
@@ -89,7 +146,7 @@ function construirHtml(puntos: PuntoMapa[], trazo: PuntoMapa[]): string {
         limites.push([punto.lat, punto.lng]);
       });
 
-      if (datos.puntos.length === 1) {
+      if (limites.length === 1) {
         mapa.setView([datos.puntos[0].lat, datos.puntos[0].lng], 15);
       } else if (limites.length > 1) {
         mapa.fitBounds(limites, { padding: [36, 36], maxZoom: 16 });
@@ -102,12 +159,12 @@ function construirHtml(puntos: PuntoMapa[], trazo: PuntoMapa[]): string {
 }
 
 /** Mapa embebido con OpenStreetMap; no abre navegador externo ni requiere API key. */
-export function MapaIntegrado({ puntos, trazo, altura = 260 }: Propiedades) {
+export function MapaIntegrado({ puntos, trazo, inicio, fin, altura = 260 }: Propiedades) {
   const ubicaciones = useMemo(() => puntosValidos(puntos), [puntos]);
   const recorrido = useMemo(() => puntosValidos(trazo), [trazo]);
   const html = useMemo(
-    () => construirHtml(ubicaciones, recorrido),
-    [ubicaciones, recorrido],
+    () => construirHtml(ubicaciones, recorrido, inicio, fin),
+    [ubicaciones, recorrido, inicio, fin],
   );
   const [cargando, setCargando] = useState(true);
   const [fallo, setFallo] = useState(false);

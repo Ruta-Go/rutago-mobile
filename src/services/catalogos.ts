@@ -1,3 +1,5 @@
+import { isAxiosError } from 'axios';
+
 import { api, extraerLista } from '@/services/api';
 import type { Comuna, Horario, Ruta, Vehiculo } from '@/types/rutago';
 
@@ -25,6 +27,48 @@ export async function listarVehiculos(): Promise<Vehiculo[]> {
     params: { paginaActual: 1, registrosPorPagina: 100 },
   });
   return extraerLista<Vehiculo>(respuesta.data);
+}
+
+export type BarrioCatalogo = { id: number; nombre: string; comuna?: { nombre?: string } };
+
+export type RutaEncontrada = Ruta & {
+  horarios?: string[] | null;
+  distanciaMetros?: number;
+  paradas?: string[];
+};
+
+export async function listarBarrios(): Promise<BarrioCatalogo[]> {
+  const respuesta = await api.get<unknown>('/barrios', {
+    params: { paginaActual: 1, registrosPorPagina: 100 },
+  });
+  return extraerLista<BarrioCatalogo>(respuesta.data);
+}
+
+export async function buscarRutasPorParadas(
+  origen: string,
+  destino: string,
+): Promise<RutaEncontrada[]> {
+  try {
+    const respuesta = await api.get<unknown>('/rutas/por-paradas', { params: { origen, destino } });
+    return extraerLista<RutaEncontrada>(respuesta.data);
+  } catch (error) {
+    if (isAxiosError(error) && error.response?.status === 404) return [];
+    throw error;
+  }
+}
+
+export async function buscarRutasCercanas(
+  latitud: number,
+  longitud: number,
+): Promise<{ rutas: RutaEncontrada[]; motor: string | null }> {
+  const respuesta = await api.post<unknown>('/rutas/cercanas', {
+    latitud,
+    longitud,
+    radioMetros: 15000,
+    limite: 20,
+  });
+  const cuerpo = respuesta.data as { motor?: string };
+  return { rutas: extraerLista<RutaEncontrada>(respuesta.data), motor: cuerpo?.motor ?? null };
 }
 
 export function etiquetaRuta(ruta: Ruta): string {

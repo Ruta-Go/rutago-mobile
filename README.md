@@ -30,27 +30,45 @@ npm start
 
 ## Rutas y sesión
 
+Estructura de `src/app/`:
+
+```
+_layout.tsx            Stack raíz: protección por sesión y por rol + bloqueo biométrico
+index.tsx              bienvenida; iniciar-sesion, registro y recuperar-password en la raíz
+pasajero/              pestañas: buscar · viajes · mapa · perfil
+conductor/             pestañas: inicio · viajes · mapa · perfil
+admin/                 pestañas: panel · viajes · mapa · usuarios
+*.tsx                  pantallas compartidas sobre las pestañas (detalle, notificaciones, formularios)
+```
+
+Rutas por rol, lógica por tema: cada rol tiene su carpeta en `app/` con su `_layout.tsx` de pestañas (definidas en `src/constants/navegacion.ts` y dibujadas por `components/navegacion/PestanasRol.tsx` con `expo-router/js-tabs`). Lo que comparten varias rutas vive en `components/<tema>/` (`viajes/`, `perfil/`, `gestion/`).
+
 | Ruta | Acceso | Descripción |
 | --- | --- | --- |
-| `/` | Público | Inicio de sesión. |
+| `/` | Público | Bienvenida y selección de rol; enlace "Entrar sin elegir rol" para el administrador. |
+| `/iniciar-sesion` | Público | Login con correo y contraseña; valida el rol real contra la selección. |
 | `/recuperar-password` | Público | Solicitud de enlace y restablecimiento con `?token=`. |
-| `/dashboard` | Autenticado | Panel por rol real: `Administrador`, `Conductor` o `Pasajero`. `Entidad Externa` queda fuera del alcance móvil. |
-| `/buscar-viajes` | Autenticado | Búsqueda real de rutas por destino y origen. |
-| `/mis-viajes` | Autenticado | Viajes propios desde `/viajes/me/mis-viajes`; el conductor puede iniciar/finalizar/cancelar y el pasajero cancelar. Los viajes aceptados/en curso muestran la posición inicial de `/vehiculos/:id/ubicacion` y la actualizan con eventos `ubicacion` de la sala `viaje:<id>`. |
-| `/mis-solicitudes` | Autenticado | Pasajero: solicitudes pendientes filtradas de su historial. Conductor: `/viajes/disponibles` con aceptación real. |
-| `/crear-viaje` | Pasajero | Solicitud real con rutas y horarios de `/rutas` y `/horarios/ruta/:id`. |
-| `/viajes-disponibles` | Pasajero | Viajes en estado BUSCANDO desde `/viajes/disponibles-pasajero`, con unión real por `/unirse`. |
+| `/dashboard` | Autenticado | Redirige al inicio del rol (`/pasajero/buscar`, `/conductor/inicio` o `/admin/panel`). |
+| `/pasajero/buscar` | Pasajero | Búsqueda real de rutas, accesos a viajes disponibles y a solicitar viaje. |
+| `/pasajero/viajes` | Pasajero | Filtros Mis viajes / Historial sobre `/viajes/me/mis-viajes`; cancelar, bajarse y ubicación en vivo (`viaje:<id>`). |
+| `/pasajero/mapa` | Pasajero | Ubicación propia y vehículos de sus viajes activos en vivo. |
+| `/conductor/inicio` | Conductor | Inicio con accesos y contador de avisos. |
+| `/conductor/viajes` | Conductor | Filtros Disponibles (`/viajes/disponibles`) / En curso / Historial; iniciar, finalizar y cancelar. |
+| `/conductor/mapa` | Conductor | GPS real con `expo-location` hacia `/vehiculos/:id/ubicacion`; acepta `?viajeId=`. |
+| `/admin/panel` | Administrador | Módulos y conteos de los endpoints reales; cerrar sesión. |
+| `/admin/viajes` | Administrador | Filtros Todos / En vivo / Sin conductor / Reportes sobre los 100 viajes más recientes. |
+| `/admin/mapa` | Administrador | Flota con ubicación en vivo por sala `vehiculo:<id>`. |
+| `/admin/usuarios` | Administrador | Gestión de usuarios (listado, edición y cambio de rol). |
+| `/pasajero/perfil`, `/conductor/perfil`, `/mi-perfil` | Autenticado | Datos de la cuenta, cambio de contraseña y cierre de sesión. |
+| `/crear-viaje`, `/viajes-disponibles` | Pasajero | Solicitud real y unión a viajes en estado BUSCANDO. |
 | `/aceptar-viaje` | Conductor | Aceptación con `vehiculoId` real desde `/vehiculos`. |
-| `/reportar-ubicacion` | Conductor | GPS real con `expo-location` hacia `/vehiculos/:id/ubicacion`. |
-| `/panel-gestion` | Administrador | Módulos y conteos consultados a los endpoints reales. |
-| `/gestion` | Administrador | Listado, búsqueda, alta, edición y baja por recurso. |
-| `/gestion-detalle` | Administrador | Formulario real por recurso, con opciones cargadas del backend. |
-| `/crear-notificacion` | Administrador | Notificación interna persistida y difundida por WebSocket. |
-| `/mi-perfil` | Autenticado | Datos comunes, datos de pasajero o licencia/estado de conductor según el rol. |
-| `/notificaciones` | Autenticado | Lista persistida en `/notificaciones`, marca de leído y refresco por WebSocket autenticado. |
-| `/explore` | Público | Pantalla de ejemplo del template Expo. |
+| `/gestion`, `/gestion-detalle`, `/crear-notificacion` | Administrador | CRUD por recurso y notificación interna. |
+| `/detalle-viaje` | Autenticado | Detalle; el pasajero puede unirse desde aquí. |
+| `/notificaciones` | Autenticado | Lista persistida, marca de leído y refresco por WebSocket. |
 
-La sesión se guarda en `expo-secure-store` (`token`, `refreshToken`, `rutago_user`). El interceptor de Axios renueva el access token con `/api/auth/refresh`; si falla, borra **las tres** claves y redirige al login. `src/app/_layout.tsx` usa `Stack.Protected` para impedir navegación a pantallas privadas sin sesión. El perfil se toma del backend (no se confía en un rol escrito en el cliente).
+La sesión se guarda en `expo-secure-store` (`token`, `refreshToken`, `rutago_user`). El interceptor de Axios renueva el access token con `/api/auth/refresh`; si falla, borra **las tres** claves y redirige al login. `Stack.Protected` impide entrar a `(app)` sin sesión y a las carpetas de otro rol. El perfil se toma del backend (no se confía en un rol escrito en el cliente).
+
+**Bloqueo biométrico:** si el dispositivo tiene huella o Face ID, la app pide verificación al abrirse con una sesión guardada y al volver de segundo plano tras 30 s (`components/seguridad/BloqueoBiometrico.tsx`). "Cerrar sesión" borra la sesión completa.
 
 ### Deep link de recuperación
 

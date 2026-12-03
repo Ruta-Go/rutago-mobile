@@ -5,6 +5,7 @@ import { esRolValido } from "@/constants/roles";
 import { leerSesion, suscribirseASesion } from "@/services/api";
 import { getUser, logout, type UsuarioAuth } from "@/services/authService";
 import { vaciarCola } from "@/services/colaOffline";
+import { clienteConsultas } from "@/services/consultas";
 import { useUnionesStore } from "@/store/unionesStore";
 
 export type UsuarioSesion = UsuarioAuth;
@@ -13,6 +14,9 @@ type EstadoAuth = {
   token: string | null;
   usuario: UsuarioSesion | null;
   cargando: boolean;
+  bloqueada: boolean;
+  bloquear: () => void;
+  desbloquear: () => void;
   hidratar: () => Promise<void>;
   refrescarSesion: () => Promise<void>;
   refrescarPerfil: () => Promise<void>;
@@ -24,6 +28,15 @@ export const useAuthStore = create<EstadoAuth>((set, get) => ({
   token: null,
   usuario: null,
   cargando: true,
+  bloqueada: false,
+
+  bloquear: () => {
+    if (get().token) set({ bloqueada: true });
+  },
+
+  desbloquear: () => {
+    set({ bloqueada: false });
+  },
 
   hidratar: async () => {
     try {
@@ -75,8 +88,9 @@ export const useAuthStore = create<EstadoAuth>((set, get) => ({
     await logout();
 
     await vaciarCola();
+    clienteConsultas.clear();
     useUnionesStore.getState().limpiar();
-    set({ token: null, usuario: null, cargando: false });
+    set({ token: null, usuario: null, cargando: false, bloqueada: false });
     router.replace("/");
   },
 }));

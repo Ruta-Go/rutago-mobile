@@ -1,10 +1,11 @@
-import { isAxiosError, type AxiosError } from "axios";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { useMutation } from "@/hooks/useMutation";
-import { mutarConCola } from "@/services/colaOffline";
+import { CLAVES } from "@/services/consultas";
+import { unirseAViaje } from "@/services/viajes";
 import { useUnionesStore } from "@/store/unionesStore";
 import type { Viaje } from "@/types/rutago";
 import { tituloRuta } from "@/utils/viajes";
+import { mensajeDeError } from "@/utils/mensajes";
 
 export type ResultadoUnion = {
   viajeId: number;
@@ -23,24 +24,12 @@ type OpcionesUnion = {
   ) => void;
 };
 
-function mensajeDeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string; error?: string }>;
-  if (err?.response?.data?.message) return err.response.data.message;
-  if (err?.response?.data?.error) return err.response.data.error;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? "de conexión"}: ${err.message}`;
-  }
-  if (error instanceof Error && error.message) return error.message;
-  return "No se pudo unir al viaje.";
-}
-
 export function useUnirseViaje(opciones: OpcionesUnion = {}) {
-  return useMutation<ResultadoUnion, Viaje, void>({
+  const cliente = useQueryClient();
+
+  return useMutation<ResultadoUnion, unknown, Viaje>({
     mutationFn: async (viaje) => {
-      const resultado = await mutarConCola<{ message?: string }>({
-        metodo: "POST",
-        url: `/viajes/${viaje.id}/unirse`,
-      });
+      const resultado = await unirseAViaje(viaje.id);
 
       if (!resultado.ok) {
         throw resultado.error ?? new Error("No se pudo unir al viaje.");
@@ -65,17 +54,18 @@ export function useUnirseViaje(opciones: OpcionesUnion = {}) {
         store.marcarPendiente(viaje.id, tituloRuta(viaje));
       } else {
         store.marcarSincronizada(viaje.id, tituloRuta(viaje));
+        void cliente.invalidateQueries({ queryKey: CLAVES.viajes });
       }
       opciones.onExito?.(resultado, viaje);
     },
 
     onError: (error, viaje) => {
       useUnionesStore.getState().quitar(viaje.id);
-      opciones.onFallo?.(mensajeDeError(error), viaje);
+      opciones.onFallo?.(mensajeDeError(error, "No se pudo unir al viaje."), viaje);
     },
 
     onSettled: (resultado, error, viaje) => {
-      opciones.onTerminado?.(resultado ?? null, error, viaje);
+      opciones.onTerminado?.(resultado ?? null, error ?? null, viaje);
     },
   });
 }

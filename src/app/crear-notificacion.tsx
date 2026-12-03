@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,33 +8,27 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { isAxiosError, type AxiosError } from 'axios';
 import { router, Stack } from 'expo-router';
 
+import { SkeletonLista, useToast } from '@/components/ui';
+import { Colores, Tipografia } from '@/constants/tema';
 import { volverSeguro } from '@/utils/navegacion';
 
 import { ROLES } from '@/constants/roles';
 import { useSesion } from '@/hooks/useSesion';
-import { api, extraerDatos } from '@/services/api';
-import { listarRecurso, opcionesRemotas } from '@/services/recursos';
+import { crearNotificacion } from '@/services/notificaciones';
+import { opcionesRemotas } from '@/services/recursos';
+import { listarUsuarios } from '@/services/usuarios';
 import {
   destinatariosDesdeUsuarios,
   filtrarDestinatarios,
   type Destinatario,
 } from '@/utils/destinatarios';
+import { mensajeDeError } from '@/utils/mensajes';
 
 type Opcion = { id: number; etiqueta: string };
 
 const TIPOS_NOTIFICACION = ['sistema', 'viaje', 'administracion'] as const;
-
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`;
-  }
-  return 'No se pudo crear la notificación.';
-}
 
 export default function CrearNotificacionScreen() {
   const { usuario } = useSesion();
@@ -50,22 +43,27 @@ export default function CrearNotificacionScreen() {
   const [mensaje, setMensaje] = useState('');
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
+  const [errores, setErrores] = useState<{ destinatario?: string; titulo?: string; mensaje?: string }>(
+    {},
+  );
+  const { mostrar } = useToast();
 
   const cargar = useCallback(async () => {
     try {
       const [listaUsuarios, listaViajes] = await Promise.all([
-        listarRecurso('/usuarios'),
+        listarUsuarios(),
         opcionesRemotas('/viajes', ['id']),
       ]);
-      setUsuarios(destinatariosDesdeUsuarios(listaUsuarios.items));
+      setUsuarios(destinatariosDesdeUsuarios(listaUsuarios));
       setViajes(listaViajes);
     } catch (error) {
-      console.error('Error al cargar destinatarios:', mensajeError(error));
-      Alert.alert('Error', mensajeError(error));
+      const texto = mensajeDeError(error, 'No se pudieron cargar los destinatarios.');
+      console.error('Error al cargar destinatarios:', texto);
+      mostrar(texto, { tipo: 'error' });
     } finally {
       setCargando(false);
     }
-  }, []);
+  }, [mostrar]);
 
   useEffect(() => {
     if (rolId === ROLES.ADMINISTRADOR) void Promise.resolve().then(cargar);
@@ -90,41 +88,29 @@ export default function CrearNotificacionScreen() {
 
   const enviar = async () => {
     if (guardando) return;
-    if (usuarioId == null) {
-      Alert.alert('Destinatario requerido', 'Selecciona un usuario real.');
-      return;
-    }
     const tipoValido = (TIPOS_NOTIFICACION as readonly string[]).includes(tipo);
     const tituloValido = titulo.trim().length >= 2 && titulo.trim().length <= 150;
     const mensajeValido =
       mensaje.trim().length >= 2 && mensaje.trim().length <= 1000;
-    if (!tipoValido || !tituloValido || !mensajeValido) {
-      Alert.alert(
-        'Datos inválidos',
-        'Selecciona un tipo válido y completa el título (2-150) y el mensaje (2-1000 caracteres).',
-      );
-      return;
-    }
+    const encontrados: typeof errores = {};
+    if (usuarioId == null) encontrados.destinatario = 'Selecciona un usuario.';
+    if (!tituloValido) encontrados.titulo = 'Escribe un título de 2 a 150 caracteres.';
+    if (!mensajeValido) encontrados.mensaje = 'Escribe un mensaje de 2 a 1000 caracteres.';
+    setErrores(encontrados);
+    if (usuarioId == null || !tipoValido || !tituloValido || !mensajeValido) return;
     try {
       setGuardando(true);
-      const cuerpo: Record<string, string | number> = {
+      const creada = await crearNotificacion({
         usuarioId,
         tipo: tipo.trim(),
         titulo: titulo.trim(),
         mensaje: mensaje.trim(),
-      };
-      if (viajeId != null) cuerpo.viajeId = viajeId;
-      const respuesta = await api.post<unknown>('/notificaciones', cuerpo);
-      const creada = extraerDatos<{ titulo?: string }>(respuesta.data);
-      Alert.alert('Listo', `Notificación enviada: ${creada?.titulo ?? titulo.trim()}`, [
-        {
-          text: 'Volver al panel',
-          onPress: () =>
-            router.replace('/panel-gestion' as Parameters<typeof router.push>[0]),
-        },
-      ]);
+        ...(viajeId != null ? { viajeId } : {}),
+      });
+      mostrar(`Notificación enviada: ${creada?.titulo ?? titulo.trim()}`, { tipo: 'exito' });
+      router.replace('/admin/panel');
     } catch (error) {
-      Alert.alert('Error', mensajeError(error));
+      mostrar(mensajeDeError(error, 'No se pudo crear la notificación.'), { tipo: 'error' });
     } finally {
       setGuardando(false);
     }
@@ -147,10 +133,7 @@ export default function CrearNotificacionScreen() {
         </Text>
 
         {cargando ? (
-          <View style={styles.cargando}>
-            <ActivityIndicator size="large" color="#087A35" />
-            <Text style={styles.ayuda}>Consultando usuarios y viajes...</Text>
-          </View>
+          <SkeletonLista variante="lista" cantidad={4} separacion={22} />
         ) : (
           <View style={styles.formulario}>
             <Text style={styles.etiqueta}>Usuario destinatario *</Text>
@@ -174,7 +157,10 @@ export default function CrearNotificacionScreen() {
                     accessibilityRole="radio"
                     accessibilityState={{ selected: seleccionado }}
                     style={[styles.destinatario, seleccionado && styles.opcionSeleccionada]}
-                    onPress={() => setUsuarioId(destinatario.id)}>
+                    onPress={() => {
+                      setUsuarioId(destinatario.id);
+                      setErrores((anteriores) => ({ ...anteriores, destinatario: undefined }));
+                    }}>
                     <Text style={styles.correo}>{destinatario.correo}</Text>
                     {destinatario.nombre || destinatario.rol ? (
                       <Text style={styles.detalleDestinatario}>
@@ -188,6 +174,11 @@ export default function CrearNotificacionScreen() {
                 <Text style={styles.ayuda}>Ningún usuario coincide con la búsqueda.</Text>
               )}
             </View>
+            {errores.destinatario ? (
+              <Text accessibilityRole="alert" style={styles.error}>
+                {errores.destinatario}
+              </Text>
+            ) : null}
 
             <Text style={styles.etiqueta}>Viaje relacionado (opcional)</Text>
             <View style={styles.opciones}>
@@ -231,18 +222,34 @@ export default function CrearNotificacionScreen() {
             <TextInput
               style={styles.input}
               value={titulo}
-              onChangeText={setTitulo}
+              onChangeText={(valor) => {
+                setTitulo(valor);
+                setErrores((anteriores) => ({ ...anteriores, titulo: undefined }));
+              }}
               maxLength={150}
             />
+            {errores.titulo ? (
+              <Text accessibilityRole="alert" style={styles.error}>
+                {errores.titulo}
+              </Text>
+            ) : null}
 
             <Text style={styles.etiqueta}>Mensaje *</Text>
             <TextInput
               style={[styles.input, styles.textoMultiple]}
               value={mensaje}
-              onChangeText={setMensaje}
+              onChangeText={(valor) => {
+                setMensaje(valor);
+                setErrores((anteriores) => ({ ...anteriores, mensaje: undefined }));
+              }}
               multiline
               maxLength={1000}
             />
+            {errores.mensaje ? (
+              <Text accessibilityRole="alert" style={styles.error}>
+                {errores.mensaje}
+              </Text>
+            ) : null}
 
             <Pressable
               style={[styles.boton, guardando && styles.botonDeshabilitado]}
@@ -262,6 +269,7 @@ export default function CrearNotificacionScreen() {
 }
 
 const styles = StyleSheet.create({
+  error: { color: Colores.error, fontSize: Tipografia.ayuda, marginTop: 6 },
   container: { flex: 1, backgroundColor: '#FFFFFF' },
   contenido: { padding: 24, paddingTop: 65, paddingBottom: 40 },
   centro: { justifyContent: 'center', padding: 30 },
@@ -270,7 +278,6 @@ const styles = StyleSheet.create({
   marca: { color: '#087A35', fontSize: 22, fontWeight: '900', letterSpacing: 4 },
   titulo: { color: '#202936', fontSize: 27, fontWeight: '800', marginTop: 16 },
   descripcion: { color: '#687385', fontSize: 14, marginTop: 8, lineHeight: 20 },
-  cargando: { alignItems: 'center', padding: 45 },
   ayuda: { color: '#687385', marginTop: 12 },
   formulario: { marginTop: 22 },
   etiqueta: { color: '#374151', fontSize: 14, fontWeight: '700', marginTop: 16, marginBottom: 8 },

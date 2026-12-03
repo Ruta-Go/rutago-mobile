@@ -28,6 +28,7 @@ export function SesionProvider({ children }: { children: ReactNode }) {
     void (async () => {
       await useAuthStore.getState().hidratar();
       if (useAuthStore.getState().token) {
+        useAuthStore.getState().bloquear();
         await useAuthStore.getState().refrescarPerfil();
       }
     })();

@@ -1,9 +1,7 @@
-import { isAxiosError, type AxiosError } from "axios";
 import { router, Stack } from "expo-router";
-import { useCallback, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -12,54 +10,40 @@ import {
   View,
 } from "react-native";
 
+import { ConfirmModal, SkeletonLista, useToast } from "@/components/ui";
 import { volverSeguro } from "@/utils/navegacion";
 
 import { useUnirseViaje } from "@/hooks/useUnirseViaje";
-import { api, extraerLista } from "@/services/api";
+import { useDisponiblesPasajero } from "@/hooks/useViajes";
 import { useUnionesStore } from "@/store/unionesStore";
 import type { Viaje } from "@/types/rutago";
 import {
+  ESTADO_VIAJE,
   fechaLegible,
   idEstado,
   nombreEstado,
   tituloRuta,
 } from "@/utils/viajes";
-
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string; error?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (err.response?.data?.error) return err.response.data.error;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? "de conexión"}: ${err.message}`;
-  }
-  return "No se pudo completar la operación.";
-}
+import { mensajeDeError } from '@/utils/mensajes';
 
 export default function ViajesDisponiblesScreen() {
-  const [viajes, setViajes] = useState<Viaje[]>([]);
-  const [cargando, setCargando] = useState(true);
-  const [refrescando, setRefrescando] = useState(false);
+  const consulta = useDisponiblesPasajero();
+  const { cargando, refrescando, error, refrescar } = consulta;
+  const { mostrar } = useToast();
+  const [porUnirse, setPorUnirse] = useState<Viaje | null>(null);
+  const viajes = useMemo(
+    () => consulta.viajes.filter((viaje) => idEstado(viaje) === ESTADO_VIAJE.BUSCANDO),
+    [consulta.viajes],
+  );
 
   // Acciones optimistas: el store decide qué viajes se ocultan mientras la
   // solicitud está en curso o esperando conexión.
   const uniones = useUnionesStore((estado) => estado.uniones);
   const quitarUnion = useUnionesStore((estado) => estado.quitar);
 
-  const cargar = useCallback(async () => {
-    try {
-      const respuesta = await api.get<unknown>("/viajes/disponibles-pasajero");
-      const lista = extraerLista<Viaje>(respuesta.data).filter(
-        (viaje) => idEstado(viaje) === 1,
-      );
-      setViajes(lista);
-    } catch (error) {
-      console.error("Error al cargar viajes disponibles:", mensajeError(error));
-      Alert.alert("Error", mensajeError(error));
-    } finally {
-      setCargando(false);
-      setRefrescando(false);
-    }
-  }, []);
+  useEffect(() => {
+    if (error) mostrar(mensajeDeError(error), { tipo: "error" });
+  }, [error, mostrar]);
 
   const {
     mutate,
@@ -67,15 +51,13 @@ export default function ViajesDisponiblesScreen() {
     variables: viajeEnCurso,
   } = useUnirseViaje({
     onExito: (resultado) => {
-      Alert.alert(
-        resultado.offline ? "Guardado sin conexión" : "Listo",
-        resultado.mensaje,
+      mostrar(
+        resultado.offline ? `Guardado sin conexión: ${resultado.mensaje}` : resultado.mensaje,
+        { tipo: resultado.offline ? "info" : "exito" },
       );
-
-      if (!resultado.offline) void cargar();
     },
     onFallo: (mensaje) => {
-      Alert.alert("No se pudo unir al viaje", mensaje);
+      mostrar(`No se pudo unir al viaje: ${mensaje}`, { tipo: "error" });
     },
   });
 
@@ -83,10 +65,7 @@ export default function ViajesDisponiblesScreen() {
     const union = uniones[viaje.id];
     if (union && union.estado !== "fallida") return;
 
-    Alert.alert("Unirse al viaje", `¿Quieres unirte al viaje #${viaje.id}?`, [
-      { text: "Volver", style: "cancel" },
-      { text: "Unirme", onPress: () => mutate(viaje) },
-    ]);
+    setPorUnirse(viaje);
   };
 
   const visibles = viajes.filter((viaje) => {
@@ -111,10 +90,7 @@ export default function ViajesDisponiblesScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refrescando}
-            onRefresh={() => {
-              setRefrescando(true);
-              void cargar();
-            }}
+            onRefresh={() => void refrescar()}
             colors={["#087A35"]}
           />
         }
@@ -174,10 +150,7 @@ export default function ViajesDisponiblesScreen() {
         ))}
 
         {cargando && (
-          <View style={styles.estado}>
-            <ActivityIndicator size="large" color="#087A35" />
-            <Text style={styles.estadoTexto}>Consultando viajes...</Text>
-          </View>
+          <SkeletonLista variante="tarjeta" cantidad={3} separacion={20} />
         )}
 
         {!cargando && visibles.length === 0 && (
@@ -224,6 +197,18 @@ export default function ViajesDisponiblesScreen() {
             </View>
           ))}
       </ScrollView>
+
+      <ConfirmModal
+        visible={porUnirse != null}
+        titulo="¿Te unes a este viaje?"
+        mensaje={porUnirse ? `Viaje #${porUnirse.id}. Ocuparás un cupo del vehículo.` : undefined}
+        textoConfirmar="Unirme"
+        onCerrar={() => setPorUnirse(null)}
+        onConfirmar={() => {
+          if (porUnirse) mutate(porUnirse);
+          setPorUnirse(null);
+        }}
+      />
     </>
   );
 }
@@ -249,8 +234,6 @@ const styles = StyleSheet.create({
     marginTop: 22,
   },
   textoBoton: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
-  estado: { alignItems: "center", padding: 35 },
-  estadoTexto: { color: "#687385", marginTop: 12 },
   vacio: {
     alignItems: "center",
     padding: 25,

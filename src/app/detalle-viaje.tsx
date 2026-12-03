@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -9,27 +8,20 @@ import {
   Text,
   View,
 } from 'react-native';
-import { isAxiosError, type AxiosError } from 'axios';
 import { Stack, useLocalSearchParams } from 'expo-router';
 
+import { ConfirmModal, SkeletonLista, useToast } from '@/components/ui';
 import { ROLES } from '@/constants/roles';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
+import { useAccionesViaje } from '@/hooks/useAccionesViaje';
 import { useSesion } from '@/hooks/useSesion';
 import { useUnirseViaje } from '@/hooks/useUnirseViaje';
-import { api, extraerDatos } from '@/services/api';
+import { useDetalleViaje } from '@/hooks/useViajes';
 import { useUnionesStore } from '@/store/unionesStore';
 import type { UsuarioResumen, Viaje } from '@/types/rutago';
 import { volverSeguro } from '@/utils/navegacion';
 import { ESTADO_VIAJE, etiquetaEstado, idEstado } from '@/utils/viajes';
-
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`;
-  }
-  return 'No se pudo completar la operación.';
-}
+import { mensajeDeError } from '@/utils/mensajes';
 
 function nombrePersona(persona?: UsuarioResumen): string | null {
   const nombre = [persona?.nombres, persona?.apellidos].filter(Boolean).join(' ');
@@ -71,33 +63,18 @@ export default function DetalleViajeScreen() {
   const { usuario } = useSesion();
   const rolId = Number(usuario?.rolId ?? usuario?.rol?.id);
 
-  const [viaje, setViaje] = useState<Viaje | null>(null);
-  const [cargando, setCargando] = useState(true);
-  const [refrescando, setRefrescando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [cancelando, setCancelando] = useState(false);
-
-  const cargar = useCallback(async () => {
-    if (!Number.isInteger(viajeId) || viajeId <= 0) {
-      setError('No se indicó un viaje válido.');
-      setCargando(false);
-      return;
-    }
-    try {
-      const respuesta = await api.get<unknown>(`/viajes/${viajeId}`);
-      setViaje(extraerDatos<Viaje>(respuesta.data) ?? null);
-      setError(null);
-    } catch (err) {
-      setError(mensajeError(err));
-    } finally {
-      setCargando(false);
-      setRefrescando(false);
-    }
-  }, [viajeId]);
-
-  useEffect(() => {
-    void Promise.resolve().then(cargar);
-  }, [cargar]);
+  const consulta = useDetalleViaje(viajeId);
+  const { viaje, cargando, refrescando, refrescar } = consulta;
+  const idValido = Number.isInteger(viajeId) && viajeId > 0;
+  const error = !idValido
+    ? 'No se indicó un viaje válido.'
+    : consulta.error
+      ? mensajeDeError(consulta.error)
+      : null;
+  const { cambiarEstado } = useAccionesViaje();
+  const cancelando = cambiarEstado.isPending;
+  const { mostrar } = useToast();
+  const [confirmar, setConfirmar] = useState<'cancelar' | 'unirse' | null>(null);
 
   const estado = viaje ? idEstado(viaje) : null;
   const puedeCancelar =
@@ -108,27 +85,22 @@ export default function DetalleViajeScreen() {
     estado === ESTADO_VIAJE.ACEPTADO || estado === ESTADO_VIAJE.EN_CURSO;
 
   const cancelar = () => {
+    if (viaje) setConfirmar('cancelar');
+  };
+
+  const cancelarConfirmado = async () => {
     if (!viaje) return;
-    Alert.alert('Cancelar viaje', '¿Seguro que quieres cancelar este viaje?', [
-      { text: 'Volver', style: 'cancel' },
-      {
-        text: 'Cancelar viaje',
-        style: 'destructive',
-        onPress: async () => {
-          setCancelando(true);
-          try {
-            const respuesta = await api.patch<unknown>(`/viajes/${viaje.id}/cancelar`);
-            const cuerpo = respuesta.data as { message?: string };
-            Alert.alert('Listo', cuerpo?.message ?? 'Viaje cancelado.');
-            await cargar();
-          } catch (err) {
-            Alert.alert('Error', mensajeError(err));
-          } finally {
-            setCancelando(false);
-          }
-        },
-      },
-    ]);
+    try {
+      const mensaje = await cambiarEstado.mutateAsync({
+        viajeId: viaje.id,
+        accion: 'cancelar',
+      });
+      mostrar(mensaje ?? 'Viaje cancelado.', { tipo: 'exito' });
+    } catch (err) {
+      mostrar(mensajeDeError(err), { tipo: 'error' });
+    } finally {
+      setConfirmar(null);
+    }
   };
 
   const capacidad = viaje?.vehiculo?.capacidadPasajeros;
@@ -137,15 +109,14 @@ export default function DetalleViajeScreen() {
   const union = useUnionesStore((s) => (viaje ? s.uniones[viaje.id] : undefined));
   const { mutate: unirse, isPending: uniendose } = useUnirseViaje({
     onExito: (resultado) => {
-      Alert.alert(
-        resultado.offline ? 'Guardado sin conexión' : 'Listo',
-        resultado.mensaje,
+      mostrar(
+        resultado.offline ? `Guardado sin conexión: ${resultado.mensaje}` : resultado.mensaje,
+        { tipo: resultado.offline ? 'info' : 'exito' },
       );
-      if (!resultado.offline) void cargar();
     },
     onFallo: (mensaje) => {
-      Alert.alert('No se pudo unir al viaje', mensaje);
-      void cargar();
+      mostrar(`No se pudo unir al viaje: ${mensaje}`, { tipo: 'error' });
+      void refrescar();
     },
   });
 
@@ -164,10 +135,7 @@ export default function DetalleViajeScreen() {
 
   const confirmarUnion = () => {
     if (!viaje || uniendose || unionEnProceso) return;
-    Alert.alert('Unirse al viaje', `¿Quieres unirte al viaje #${viaje.id}?`, [
-      { text: 'Volver', style: 'cancel' },
-      { text: 'Unirme', onPress: () => unirse(viaje) },
-    ]);
+    setConfirmar('unirse');
   };
 
   return (
@@ -193,18 +161,12 @@ export default function DetalleViajeScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refrescando}
-            onRefresh={() => {
-              setRefrescando(true);
-              void cargar();
-            }}
+            onRefresh={() => void refrescar()}
             colors={['#087A35']}
           />
         }>
         {cargando && (
-          <View style={styles.estadoCarga}>
-            <ActivityIndicator size="large" color="#087A35" />
-            <Text style={styles.estadoTexto}>Consultando el viaje...</Text>
-          </View>
+          <SkeletonLista variante="detalle" cantidad={1} />
         )}
 
         {!cargando && error && (
@@ -292,6 +254,29 @@ export default function DetalleViajeScreen() {
           </>
         )}
       </ScrollView>
+
+      <ConfirmModal
+        visible={confirmar === 'cancelar'}
+        titulo="¿Cancelar el viaje?"
+        mensaje="Esta acción no se puede deshacer."
+        textoCerrar="Conservar"
+        textoConfirmar="Cancelar viaje"
+        varianteConfirmar="peligro"
+        cargando={cancelando}
+        onCerrar={() => setConfirmar(null)}
+        onConfirmar={() => void cancelarConfirmado()}
+      />
+      <ConfirmModal
+        visible={confirmar === 'unirse'}
+        titulo="¿Te unes a este viaje?"
+        mensaje={viaje ? `Viaje #${viaje.id}. Ocuparás un cupo del vehículo.` : undefined}
+        textoConfirmar="Unirme"
+        onCerrar={() => setConfirmar(null)}
+        onConfirmar={() => {
+          setConfirmar(null);
+          if (viaje) unirse(viaje);
+        }}
+      />
     </>
   );
 }
@@ -310,8 +295,6 @@ const styles = StyleSheet.create({
   titulo: { fontSize: 20, fontWeight: '800', color: '#1F2937' },
   contenedor: { flex: 1, backgroundColor: '#F3F4F6' },
   contenido: { padding: 20, paddingBottom: 32 },
-  estadoCarga: { alignItems: 'center', padding: 35 },
-  estadoTexto: { color: '#6B7280', marginTop: 12 },
   aviso: {
     backgroundColor: '#FEE2E2',
     borderRadius: 12,

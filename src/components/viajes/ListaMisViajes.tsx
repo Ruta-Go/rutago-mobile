@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -9,17 +8,18 @@ import {
   Text,
   View,
 } from 'react-native';
-import { isAxiosError, type AxiosError } from 'axios';
-import { Stack, router } from 'expo-router';
-
-import { volverSeguro } from '@/utils/navegacion';
+import { router } from 'expo-router';
 
 import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
+import { ConfirmModal, SkeletonLista, useToast } from '@/components/ui';
 import { ROLES } from '@/constants/roles';
+import { Colores } from '@/constants/tema';
+import { useAccionesViaje } from '@/hooks/useAccionesViaje';
 import { useRealtime, type EventoTiempoReal } from '@/hooks/useRealtime';
 import { useSesion } from '@/hooks/useSesion';
-import { api, extraerDatos, extraerLista } from '@/services/api';
-import { obtenerConCache } from '@/services/offline';
+import { useMisViajes } from '@/hooks/useViajes';
+import { obtenerUbicacionVehiculo } from '@/services/vehiculos';
+import type { AccionViaje } from '@/services/viajes';
 import type { Viaje } from '@/types/rutago';
 import {
   ESTADO_VIAJE,
@@ -27,48 +27,32 @@ import {
   idEstado,
   nombreEstado,
   tituloRuta,
+  trazoDeRuta,
 } from '@/utils/viajes';
+import { mensajeDeError } from '@/utils/mensajes';
 
-function trazoDeRuta(geometria?: string | null): PuntoMapa[] {
-  if (!geometria) return [];
-  try {
-    const parsed = JSON.parse(geometria) as {
-      type?: string;
-      coordinates?: unknown;
-      geometry?: { coordinates?: unknown };
-    };
-    const coordenadas =
-      parsed.type === 'Feature'
-        ? parsed.geometry?.coordinates
-        : parsed.coordinates;
-    if (!Array.isArray(coordenadas)) return [];
-    return coordenadas
-      .filter(
-        (punto): punto is [unknown, unknown] =>
-          Array.isArray(punto) && punto.length >= 2,
-      )
-      .map(([longitud, latitud]) => ({
-        latitud: Number(latitud),
-        longitud: Number(longitud),
-        tipo: 'ruta' as const,
-      }))
-      .filter(
-        (punto) =>
-          Number.isFinite(punto.latitud) && Number.isFinite(punto.longitud),
-      );
-  } catch {
-    return [];
-  }
-}
+type AccionConfirmable = AccionViaje | 'bajarse';
 
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`;
-  }
-  return 'No se pudo completar la operación.';
-}
+type TextosConfirmar = {
+  textoCerrar: string;
+  textoConfirmar: string;
+  destructiva: boolean;
+};
+
+type Confirmacion = TextosConfirmar & {
+  viaje: Viaje;
+  accion: AccionConfirmable;
+  titulo: string;
+  pregunta: string;
+};
+
+/** Botones de la "Ventana de confirmación" del Figma: solo cancelar va en rojo. */
+const TEXTOS_CONFIRMAR: Record<AccionConfirmable, TextosConfirmar> = {
+  iniciar: { textoCerrar: 'Volver', textoConfirmar: 'Iniciar', destructiva: false },
+  finalizar: { textoCerrar: 'Volver', textoConfirmar: 'Finalizar', destructiva: false },
+  cancelar: { textoCerrar: 'Conservar', textoConfirmar: 'Cancelar viaje', destructiva: true },
+  bajarse: { textoCerrar: 'Volver', textoConfirmar: 'Bajarme', destructiva: false },
+};
 
 type UbicacionEnVivo = {
   viajeId?: number | null;
@@ -81,16 +65,29 @@ type UbicacionEnVivo = {
   origen?: 'rest' | 'websocket';
 };
 
-export default function MisViajesScreen() {
+type Propiedades = {
+  estados?: number[];
+  cabecera?: ReactNode;
+  vacioTitulo?: string;
+  vacioTexto?: string;
+};
+
+export default function ListaMisViajes({
+  estados,
+  cabecera,
+  vacioTitulo = 'Todavía no tienes viajes',
+  vacioTexto = 'Cuando solicites o te asignen un viaje, aparecerá aquí con su estado real.',
+}: Propiedades) {
   const { usuario } = useSesion();
   const rolId = Number(usuario?.rolId ?? usuario?.rol?.id);
-  const [viajes, setViajes] = useState<Viaje[]>([]);
+  const { viajes, cargando, refrescando, error, refrescar } = useMisViajes();
+  const acciones = useAccionesViaje();
   const [ubicaciones, setUbicaciones] = useState<Record<number, UbicacionEnVivo>>(
     {},
   );
-  const [cargando, setCargando] = useState(true);
-  const [refrescando, setRefrescando] = useState(false);
   const [accionEnCurso, setAccionEnCurso] = useState<string | null>(null);
+  const [confirmacion, setConfirmacion] = useState<Confirmacion | null>(null);
+  const { mostrar } = useToast();
 
   const cargarUbicaciones = useCallback(async (lista: Viaje[]) => {
     const activos = lista.filter((viaje) => {
@@ -111,15 +108,13 @@ export default function MisViajesScreen() {
         const vehiculoId = viaje.vehiculo?.id;
         if (!vehiculoId) return null;
         try {
-          const respuesta = await api.get<unknown>(
-            `/vehiculos/${vehiculoId}/ubicacion`,
-          );
+          const ubicacion = await obtenerUbicacionVehiculo(vehiculoId);
           return {
-            ...extraerDatos<UbicacionEnVivo>(respuesta.data),
+            ...(ubicacion as UbicacionEnVivo),
             origen: 'rest' as const,
           };
         } catch (error) {
-          console.warn(`[ubicación] viaje ${viaje.id}:`, mensajeError(error));
+          console.warn(`[ubicación] viaje ${viaje.id}:`, mensajeDeError(error));
           return null;
         }
       }),
@@ -132,32 +127,13 @@ export default function MisViajesScreen() {
     setUbicaciones(datos);
   }, []);
 
-  const cargar = useCallback(async () => {
-    try {
-      const { datos: lista, offline } = await obtenerConCache<Viaje[]>(
-        `mis-viajes-${usuario?.id ?? rolId}`,
-        async () => {
-          const respuesta = await api.get<unknown>('/viajes/me/mis-viajes');
-          return extraerLista<Viaje>(respuesta.data);
-        },
-      );
-      setViajes(lista);
-      if (offline) {
-        console.info('[offline] mostré tus viajes guardados del último acceso.');
-      }
-      await cargarUbicaciones(lista);
-    } catch (error) {
-      console.error('Error al cargar mis viajes:', mensajeError(error));
-      Alert.alert('Error', mensajeError(error));
-    } finally {
-      setCargando(false);
-      setRefrescando(false);
-    }
-  }, [cargarUbicaciones, rolId, usuario]);
+  useEffect(() => {
+    void Promise.resolve().then(() => cargarUbicaciones(viajes));
+  }, [cargarUbicaciones, viajes]);
 
   useEffect(() => {
-    void Promise.resolve().then(cargar);
-  }, [cargar]);
+    if (error) mostrar(mensajeDeError(error), { tipo: 'error' });
+  }, [error, mostrar]);
 
   const manejarUbicacion = useCallback((evento: EventoTiempoReal) => {
     if (evento.tipo !== 'ubicacion' || !evento.payload) return;
@@ -190,83 +166,76 @@ export default function MisViajesScreen() {
 
   const ejecutarAccion = (
     viaje: Viaje,
-    endpoint: 'cancelar' | 'iniciar' | 'finalizar',
+    endpoint: AccionViaje,
     titulo: string,
     pregunta: string,
   ) => {
-    Alert.alert(titulo, pregunta, [
-      { text: 'Volver', style: 'cancel' },
-      {
-        text: 'Confirmar',
-        onPress: async () => {
-          if (accionEnCurso) return;
-          const clave = `${viaje.id}-${endpoint}`;
-          setAccionEnCurso(clave);
-          try {
-            const respuesta = await api.patch<unknown>(
-              `/viajes/${viaje.id}/${endpoint}`,
-            );
-            const cuerpo = respuesta.data as { message?: string };
-            Alert.alert('Listo', cuerpo?.message ?? 'Viaje actualizado.');
-            await cargar();
-          } catch (error) {
-            Alert.alert('Error', mensajeError(error));
-          } finally {
-            setAccionEnCurso(null);
-          }
-        },
-      },
-    ]);
+    setConfirmacion({ viaje, accion: endpoint, titulo, pregunta, ...TEXTOS_CONFIRMAR[endpoint] });
+  };
+
+  const bajarse = (viaje: Viaje) => {
+    setConfirmacion({
+      viaje,
+      accion: 'bajarse',
+      titulo: 'Bajarme del viaje',
+      pregunta: `¿Quieres salir del viaje #${viaje.id}?`,
+      ...TEXTOS_CONFIRMAR.bajarse,
+    });
+  };
+
+  const confirmarAccion = async () => {
+    if (!confirmacion || accionEnCurso) return;
+    const { viaje, accion } = confirmacion;
+    setAccionEnCurso(`${viaje.id}-${accion}`);
+    try {
+      const mensaje =
+        accion === 'bajarse'
+          ? await acciones.bajarse.mutateAsync(viaje.id)
+          : await acciones.cambiarEstado.mutateAsync({ viajeId: viaje.id, accion });
+      mostrar(mensaje ?? (accion === 'bajarse' ? 'Saliste del viaje.' : 'Viaje actualizado.'), {
+        tipo: 'exito',
+      });
+    } catch (error) {
+      mostrar(mensajeDeError(error), { tipo: 'error' });
+    } finally {
+      setAccionEnCurso(null);
+      setConfirmacion(null);
+    }
   };
 
   const estado = (viaje: Viaje) => idEstado(viaje);
+  const visibles = estados
+    ? viajes.filter((viaje) => estados.includes(idEstado(viaje) ?? -1))
+    : viajes;
 
   return (
     <>
-      <Stack.Screen options={{ headerShown: false }} />
-
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.contenido}
         refreshControl={
           <RefreshControl
             refreshing={refrescando}
-            onRefresh={() => {
-              setRefrescando(true);
-              void cargar();
-            }}
+            onRefresh={() => void refrescar()}
             colors={['#087A35']}
           />
         }>
-        <Pressable style={styles.volver} onPress={() => volverSeguro()}>
-          <Text style={styles.volverTexto}>← Volver</Text>
-        </Pressable>
-
-        <Text style={styles.marca}>RUTA GO</Text>
-        <Text style={styles.titulo}>Mis viajes</Text>
-        <Text style={styles.descripcion}>
-          Viajes en los que participas como {rolId === ROLES.CONDUCTOR ? 'conductor' : 'pasajero'}.
-        </Text>
+        {cabecera}
 
         {cargando && (
-          <View style={styles.estado}>
-            <ActivityIndicator size="large" color="#087A35" />
-            <Text style={styles.estadoTexto}>Consultando tus viajes...</Text>
-          </View>
+          <SkeletonLista variante="tarjeta" cantidad={3} />
         )}
 
-        {!cargando && viajes.length === 0 && (
+        {!cargando && visibles.length === 0 && (
           <View style={styles.vacio}>
             <Text style={styles.icono}>🚗</Text>
-            <Text style={styles.vacioTitulo}>Todavía no tienes viajes</Text>
-            <Text style={styles.vacioTexto}>
-              Cuando solicites o te asignen un viaje, aparecerá aquí con su estado real.
-            </Text>
+            <Text style={styles.vacioTitulo}>{vacioTitulo}</Text>
+            <Text style={styles.vacioTexto}>{vacioTexto}</Text>
           </View>
         )}
 
         {!cargando &&
-          viajes.map((viaje) => {
+          visibles.map((viaje) => {
             const id = estado(viaje);
             const ubicacion = ubicaciones[viaje.id];
             const latitud = ubicacion?.latitud ?? viaje.vehiculo?.latitud;
@@ -339,11 +308,18 @@ export default function MisViajesScreen() {
                         <MapaIntegrado
                           puntos={puntosMapa}
                           trazo={trazo}
+                          inicio={viaje.ruta?.origen?.nombre}
+                          fin={viaje.ruta?.destino?.nombre}
                           altura={220}
                         />
                       </>
                     ) : trazo.length > 0 ? (
-                      <MapaIntegrado trazo={trazo} altura={220} />
+                      <MapaIntegrado
+                        trazo={trazo}
+                        inicio={viaje.ruta?.origen?.nombre}
+                        fin={viaje.ruta?.destino?.nombre}
+                        altura={220}
+                      />
                     ) : (
                       <>
                         <Text style={styles.ubicacionDato}>
@@ -353,20 +329,40 @@ export default function MisViajesScreen() {
                       </>
                     )}
                   </View>
+                ) : trazo.length > 0 ? (
+                  <View style={styles.ubicacion}>
+                    <MapaIntegrado
+                      trazo={trazo}
+                      inicio={viaje.ruta?.origen?.nombre}
+                      fin={viaje.ruta?.destino?.nombre}
+                      altura={220}
+                    />
+                  </View>
                 ) : null}
 
                 <View style={styles.acciones}>
+                  <Pressable
+                    testID={`detalle-${viaje.id}`}
+                    style={styles.botonSecundario}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/detalle-viaje',
+                        params: { viajeId: String(viaje.id) },
+                      })
+                    }>
+                    <Text style={styles.textoBotonSecundario}>Ver detalle</Text>
+                  </Pressable>
+
                   {rolId === ROLES.CONDUCTOR &&
                     (id === ESTADO_VIAJE.ACEPTADO ||
                       id === ESTADO_VIAJE.EN_CURSO) && (
                       <Pressable
                         style={styles.botonAccion}
                         onPress={() =>
-                          router.push(
-                            `/reportar-ubicacion?viajeId=${viaje.id}` as Parameters<
-                              typeof router.push
-                            >[0],
-                          )
+                          router.push({
+                            pathname: '/conductor/mapa',
+                            params: { viajeId: String(viaje.id) },
+                          })
                         }>
                         <Text style={styles.textoBoton}>Reportar GPS</Text>
                       </Pressable>
@@ -423,8 +419,8 @@ export default function MisViajesScreen() {
                           ejecutarAccion(
                             viaje,
                             'cancelar',
-                            'Cancelar viaje',
-                            '¿Seguro que quieres cancelar este viaje?',
+                            '¿Cancelar el viaje?',
+                            'Esta acción no se puede deshacer.',
                           )
                         }>
                         {accionEnCurso === `${viaje.id}-cancelar` ? (
@@ -434,25 +430,45 @@ export default function MisViajesScreen() {
                         )}
                       </Pressable>
                     )}
+
+                  {rolId === ROLES.PASAJERO &&
+                    (id === ESTADO_VIAJE.BUSCANDO || id === ESTADO_VIAJE.ACEPTADO) && (
+                      <Pressable
+                        testID={`bajarse-${viaje.id}`}
+                        style={styles.botonSecundario}
+                        disabled={accionEnCurso !== null}
+                        onPress={() => bajarse(viaje)}>
+                        {accionEnCurso === `${viaje.id}-bajarse` ? (
+                          <ActivityIndicator size="small" color={Colores.primario} />
+                        ) : (
+                          <Text style={styles.textoBotonSecundario}>Bajarme</Text>
+                        )}
+                      </Pressable>
+                    )}
                 </View>
               </View>
             );
           })}
       </ScrollView>
+
+      <ConfirmModal
+        visible={confirmacion != null}
+        titulo={confirmacion?.titulo}
+        mensaje={confirmacion?.pregunta}
+        textoCerrar={confirmacion?.textoCerrar}
+        textoConfirmar={confirmacion?.textoConfirmar}
+        varianteConfirmar={confirmacion?.destructiva ? 'peligro' : 'primario'}
+        cargando={accionEnCurso != null}
+        onCerrar={() => setConfirmacion(null)}
+        onConfirmar={() => void confirmarAccion()}
+      />
     </>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
-  contenido: { padding: 24, paddingTop: 65 },
-  volver: { marginBottom: 22 },
-  volverTexto: { color: '#087A35', fontSize: 15, fontWeight: '700' },
-  marca: { color: '#087A35', fontSize: 22, fontWeight: '900', letterSpacing: 4 },
-  titulo: { color: '#202936', fontSize: 27, fontWeight: '800', marginTop: 16 },
-  descripcion: { color: '#687385', fontSize: 14, marginTop: 8, lineHeight: 20 },
-  estado: { alignItems: 'center', padding: 35 },
-  estadoTexto: { color: '#687385', marginTop: 12 },
+  contenido: { padding: 24, paddingTop: 52 },
   vacio: {
     alignItems: 'center',
     padding: 25,

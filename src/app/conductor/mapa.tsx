@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,11 +8,12 @@ import {
   View,
 } from 'react-native';
 import * as Location from 'expo-location';
-import { isAxiosError, type AxiosError } from 'axios';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { isAxiosError } from 'axios';
+import { useLocalSearchParams } from 'expo-router';
 
 import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
-import { volverSeguro } from '@/utils/navegacion';
+import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
+import { SkeletonLista, useToast } from '@/components/ui';
 
 import {
   ESTADOS_VEHICULO,
@@ -21,8 +21,8 @@ import {
 } from '@/constants/estados';
 import { ROLES } from '@/constants/roles';
 import { useSesion } from '@/hooks/useSesion';
-import { api, extraerDatos, extraerLista } from '@/services/api';
-import { mutarConCola } from '@/services/colaOffline';
+import { obtenerUbicacionVehiculo, reportarUbicacionVehiculo } from '@/services/vehiculos';
+import { listarMisViajes } from '@/services/viajes';
 import {
   detenerGpsFondo,
   gpsFondoActivo,
@@ -30,6 +30,7 @@ import {
 } from '@/services/gpsFondo';
 import type { Viaje } from '@/types/rutago';
 import { idEstado, nombreEstado, tituloRuta } from '@/utils/viajes';
+import { mensajeDeError } from '@/utils/mensajes';
 
 type UltimoReporte = {
   latitud: number;
@@ -38,35 +39,24 @@ type UltimoReporte = {
   fecha: string;
 };
 
-type UbicacionBackend = {
-  latitud?: number | string | null;
-  longitud?: number | string | null;
-  velocidadActual?: number | string | null;
-  ultimaActualizacion?: string;
-  fecha?: string;
-};
-
 type SuscripcionGPS = Awaited<ReturnType<typeof Location.watchPositionAsync>>;
 
 const ESTADOS_RECHAZO = new Set([400, 401, 403, 404]);
 
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`;
-  }
-  return 'No se pudo reportar la ubicación.';
-}
-
 export default function ReportarUbicacionScreen() {
   const params = useLocalSearchParams<{ viajeId?: string }>();
   const { usuario } = useSesion();
+  const { mostrar } = useToast();
   const rolId = Number(usuario?.rolId ?? usuario?.rol?.id);
   const [viajes, setViajes] = useState<Viaje[]>([]);
   const [viajeId, setViajeId] = useState<number | null>(
     params.viajeId ? Number(params.viajeId) : null,
   );
+  const [viajeIdParametro, setViajeIdParametro] = useState(params.viajeId);
+  if (params.viajeId !== viajeIdParametro) {
+    setViajeIdParametro(params.viajeId);
+    if (params.viajeId) setViajeId(Number(params.viajeId));
+  }
   const [cargando, setCargando] = useState(true);
   const [enviando, setEnviando] = useState(false);
   const [monitoreando, setMonitoreando] = useState(false);
@@ -84,8 +74,7 @@ export default function ReportarUbicacionScreen() {
 
   const cargar = useCallback(async () => {
     try {
-      const respuesta = await api.get<unknown>('/viajes/me/mis-viajes');
-      const activos = extraerLista<Viaje>(respuesta.data).filter((viaje) => {
+      const activos = (await listarMisViajes()).filter((viaje) => {
         const id = idEstado(viaje);
         return (
           (id === ESTADOS_VIAJE.ACEPTADO || id === ESTADOS_VIAJE.EN_CURSO) &&
@@ -94,16 +83,17 @@ export default function ReportarUbicacionScreen() {
       });
       setViajes(activos);
       if (params.viajeId && !activos.some((viaje) => viaje.id === Number(params.viajeId))) {
-        Alert.alert('Aviso', 'El viaje indicado ya no tiene un vehículo asignado.');
+        mostrar('El viaje indicado ya no tiene un vehículo asignado.', { tipo: 'advertencia' });
         setViajeId(null);
       }
     } catch (error) {
-      console.error('Error al cargar viajes activos:', mensajeError(error));
-      Alert.alert('Error', mensajeError(error));
+      const mensaje = mensajeDeError(error, 'No se pudieron cargar tus viajes activos.');
+      console.error('Error al cargar viajes activos:', mensaje);
+      mostrar(mensaje, { tipo: 'error' });
     } finally {
       setCargando(false);
     }
-  }, [params.viajeId]);
+  }, [mostrar, params.viajeId]);
 
   useEffect(() => {
     void Promise.resolve().then(cargar);
@@ -138,10 +128,7 @@ export default function ReportarUbicacionScreen() {
 
     (async () => {
       try {
-        const respuesta = await api.get<unknown>(
-          `/vehiculos/${vehiculoId}/ubicacion`,
-        );
-        const dato = extraerDatos<UbicacionBackend>(respuesta.data);
+        const dato = await obtenerUbicacionVehiculo(vehiculoId);
         if (
           !activo ||
           dato.latitud == null ||
@@ -174,7 +161,7 @@ export default function ReportarUbicacionScreen() {
   const reportar = useCallback(
     async (latitud: number, longitud: number, velocidad: number | null) => {
       if (!viaje?.vehiculo?.id) {
-        Alert.alert('Sin vehículo', 'Selecciona un viaje con vehículo asignado.');
+        mostrar('Selecciona un viaje con vehículo asignado.', { tipo: 'advertencia' });
         return false;
       }
       const estadoId =
@@ -188,17 +175,11 @@ export default function ReportarUbicacionScreen() {
 
       try {
         setEnviando(true);
-        const cuerpo: Record<string, number> = {
+        const resultado = await reportarUbicacionVehiculo(viaje.vehiculo.id, {
           latitud,
           longitud,
           estadoId,
-        };
-        if (velocidadKmh != null) cuerpo.velocidadActual = velocidadKmh;
-
-        const resultado = await mutarConCola({
-          metodo: 'PUT',
-          url: `/vehiculos/${viaje.vehiculo.id}/ubicacion`,
-          cuerpo,
+          ...(velocidadKmh != null ? { velocidadActual: velocidadKmh } : {}),
         });
 
         if (!resultado.ok) throw resultado.error;
@@ -210,10 +191,9 @@ export default function ReportarUbicacionScreen() {
          */
         if (resultado.offline) {
           if (!monitoreandoRef.current) {
-            Alert.alert(
-              'Sin conexión',
-              'La ubicación quedó guardada y se enviará cuando vuelva la red.',
-            );
+            mostrar('Sin conexión: la ubicación quedó guardada y se enviará cuando vuelva la red.', {
+              tipo: 'info',
+            });
           }
           return true;
         }
@@ -233,36 +213,38 @@ export default function ReportarUbicacionScreen() {
           ESTADOS_RECHAZO.has(estado)
         ) {
           detenerMonitoreo();
-          Alert.alert(
-            'Monitoreo detenido',
-            `${mensajeError(error)}\nDejamos de enviar tu ubicación para este viaje.`,
+          mostrar(
+            `Monitoreo detenido: ${mensajeDeError(error, 'No se pudo reportar la ubicación.')} Dejamos de enviar tu ubicación para este viaje.`,
+            { tipo: 'error', duracion: 6000 },
           );
           return false;
         }
-        console.warn('Error al reportar ubicación:', mensajeError(error));
-        if (!monitoreandoRef.current) Alert.alert('Error', mensajeError(error));
+        console.warn('Error al reportar ubicación:', mensajeDeError(error, 'No se pudo reportar la ubicación.'));
+        if (!monitoreandoRef.current) {
+          mostrar(mensajeDeError(error, 'No se pudo reportar la ubicación.'), { tipo: 'error' });
+        }
         return false;
       } finally {
         setEnviando(false);
       }
     },
-    [detenerMonitoreo, viaje],
+    [detenerMonitoreo, mostrar, viaje],
   );
 
   const reportarUnaVez = async () => {
     if (rolId !== ROLES.CONDUCTOR) {
-      Alert.alert('Rol no permitido', 'Sólo un conductor puede reportar ubicación.');
+      mostrar('Solo un conductor puede reportar ubicación.', { tipo: 'error' });
       return;
     }
     try {
       const permiso = await Location.requestForegroundPermissionsAsync();
       if (permiso.status !== 'granted') {
-        Alert.alert('Permiso denegado', 'Debes permitir el uso de la ubicación.');
+        mostrar('Debes permitir el uso de la ubicación.', { tipo: 'advertencia' });
         return;
       }
       const activos = await Location.hasServicesEnabledAsync();
       if (!activos) {
-        Alert.alert('Ubicación desactivada', 'Activa el GPS del dispositivo.');
+        mostrar('Ubicación desactivada: activa el GPS del dispositivo.', { tipo: 'advertencia' });
         return;
       }
       const posicion = await Location.getCurrentPositionAsync({
@@ -273,15 +255,15 @@ export default function ReportarUbicacionScreen() {
         posicion.coords.longitude,
         posicion.coords.speed,
       );
-      if (ok) Alert.alert('Listo', 'Tu coordenada real fue reportada.');
+      if (ok) mostrar('Tu ubicación fue reportada.', { tipo: 'exito' });
     } catch (error) {
-      Alert.alert('Error', mensajeError(error));
+      mostrar(mensajeDeError(error, 'No se pudo reportar la ubicación.'), { tipo: 'error' });
     }
   };
 
   const alternarMonitoreo = async () => {
     if (rolId !== ROLES.CONDUCTOR) {
-      Alert.alert('Rol no permitido', 'Sólo un conductor puede reportar ubicación.');
+      mostrar('Solo un conductor puede reportar ubicación.', { tipo: 'error' });
       return;
     }
     if (monitoreando) {
@@ -291,12 +273,12 @@ export default function ReportarUbicacionScreen() {
     try {
       const permiso = await Location.requestForegroundPermissionsAsync();
       if (permiso.status !== 'granted') {
-        Alert.alert('Permiso denegado', 'Debes permitir el uso de la ubicación.');
+        mostrar('Debes permitir el uso de la ubicación.', { tipo: 'advertencia' });
         return;
       }
       const activos = await Location.hasServicesEnabledAsync();
       if (!activos) {
-        Alert.alert('Ubicación desactivada', 'Activa el GPS del dispositivo.');
+        mostrar('Ubicación desactivada: activa el GPS del dispositivo.', { tipo: 'advertencia' });
         return;
       }
       monitoreandoRef.current = true;
@@ -315,27 +297,27 @@ export default function ReportarUbicacionScreen() {
         },
       );
       setMonitoreando(true);
-      Alert.alert('Monitoreo activo', 'Reportaremos tu coordenada cada 10 segundos.');
+      mostrar('Monitoreo activo: reportaremos tu ubicación cada 10 segundos.', { tipo: 'exito' });
     } catch (error) {
       detenerMonitoreo();
-      Alert.alert('Error', mensajeError(error));
+      mostrar(mensajeDeError(error, 'No se pudo reportar la ubicación.'), { tipo: 'error' });
     }
   };
 
   const alternarFondo = async () => {
     if (rolId !== ROLES.CONDUCTOR) {
-      Alert.alert('Rol no permitido', 'Sólo un conductor puede reportar ubicación.');
+      mostrar('Solo un conductor puede reportar ubicación.', { tipo: 'error' });
       return;
     }
     if (!viaje?.vehiculo?.id) {
-      Alert.alert('Sin vehículo', 'Selecciona un viaje con vehículo asignado.');
+      mostrar('Selecciona un viaje con vehículo asignado.', { tipo: 'advertencia' });
       return;
     }
     try {
       if (fondoActivo) {
         await detenerGpsFondo();
         setFondoActivo(false);
-        Alert.alert('GPS en segundo plano detenido', 'Dejamos de reportar la posición.');
+        mostrar('GPS en segundo plano detenido: dejamos de reportar tu ubicación.', { tipo: 'info' });
         return;
       }
       const estadoId =
@@ -348,19 +330,17 @@ export default function ReportarUbicacionScreen() {
         estadoId,
       );
       if (!iniciado) {
-        Alert.alert(
-          'Permiso denegado',
-          'Debes permitir la ubicación en segundo plano para usar esta opción.',
-        );
+        mostrar('Debes permitir la ubicación en segundo plano para usar esta opción.', {
+          tipo: 'advertencia',
+        });
         return;
       }
       setFondoActivo(true);
-      Alert.alert(
-        'GPS en segundo plano activo',
-        'Reportaremos tu coordenada aunque salgas de la pantalla.',
-      );
+      mostrar('GPS en segundo plano activo: reportaremos tu ubicación aunque salgas de la pantalla.', {
+        tipo: 'exito',
+      });
     } catch (error) {
-      Alert.alert('Error', mensajeError(error));
+      mostrar(mensajeDeError(error, 'No se pudo reportar la ubicación.'), { tipo: 'error' });
     }
   };
 
@@ -377,18 +357,11 @@ export default function ReportarUbicacionScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ headerShown: false }} />
-
       <ScrollView style={styles.container} contentContainerStyle={styles.contenido}>
-        <Pressable style={styles.volver} onPress={() => volverSeguro()}>
-          <Text style={styles.volverTexto}>← Volver</Text>
-        </Pressable>
-
-        <Text style={styles.marca}>RUTA GO</Text>
-        <Text style={styles.titulo}>Reportar ubicación</Text>
-        <Text style={styles.descripcion}>
-          Envía tu coordenada real del GPS al backend y a los pasajeros del viaje.
-        </Text>
+        <EncabezadoPestana
+          titulo="Mapa"
+          subtitulo="Reporta la ubicación real del vehículo a tus pasajeros"
+        />
 
         {rolId !== ROLES.CONDUCTOR ? (
           <View style={styles.vacio}>
@@ -399,10 +372,7 @@ export default function ReportarUbicacionScreen() {
             </Text>
           </View>
         ) : cargando ? (
-          <View style={styles.estado}>
-            <ActivityIndicator size="large" color="#087A35" />
-            <Text style={styles.estadoTexto}>Consultando viajes activos...</Text>
-          </View>
+          <SkeletonLista variante="lista" cantidad={2} separacion={24} />
         ) : viajes.length === 0 ? (
           <View style={styles.vacio}>
             <Text style={styles.icono}>📍</Text>
@@ -490,14 +460,7 @@ export default function ReportarUbicacionScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
-  contenido: { padding: 24, paddingTop: 65, paddingBottom: 40 },
-  volver: { marginBottom: 22 },
-  volverTexto: { color: '#087A35', fontSize: 15, fontWeight: '700' },
-  marca: { color: '#087A35', fontSize: 22, fontWeight: '900', letterSpacing: 4 },
-  titulo: { color: '#202936', fontSize: 27, fontWeight: '800', marginTop: 16 },
-  descripcion: { color: '#687385', fontSize: 14, marginTop: 8, lineHeight: 20 },
-  estado: { alignItems: 'center', padding: 35 },
-  estadoTexto: { color: '#687385', marginTop: 12 },
+  contenido: { padding: 24, paddingTop: 52, paddingBottom: 40 },
   vacio: {
     alignItems: 'center',
     padding: 25,

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,15 +8,16 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { isAxiosError, type AxiosError } from 'axios';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 
+import { SkeletonLista, useToast } from '@/components/ui';
+import { Colores, Tipografia } from '@/constants/tema';
 import { volverSeguro } from '@/utils/navegacion';
 
 import { RECURSOS, recursoPermitido, type CampoForm } from '@/constants/gestion';
 import { ROLES } from '@/constants/roles';
 import { useSesion } from '@/hooks/useSesion';
-import { api } from '@/services/api';
+import { cambiarRolUsuario } from '@/services/usuarios';
 import {
   actualizarRecurso,
   crearRecurso,
@@ -28,6 +28,7 @@ import {
   type Registro,
 } from '@/services/recursos';
 import { esCorreoValido, validarPassword } from '@/utils/validacion';
+import { mensajeDeError } from '@/utils/mensajes';
 
 type Opcion = { id: number | string; etiqueta: string };
 
@@ -44,15 +45,6 @@ const RUTAS_VALOR: Record<string, string[]> = {
   vehiculoId: ['vehiculo'],
   conductorId: ['conductor', 'usuario'],
 };
-
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`;
-  }
-  return 'No se pudo guardar la información.';
-}
 
 function leerValor(registro: Registro, campo: CampoForm): string {
   const directo = registro[campo.nombre];
@@ -95,6 +87,7 @@ export default function GestionDetalleScreen() {
 
   const [valores, setValores] = useState<Record<string, string>>({});
   const [errores, setErrores] = useState<Record<string, string>>({});
+  const { mostrar } = useToast();
   const [opciones, setOpciones] = useState<Record<string, Opcion[]>>({});
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
@@ -135,12 +128,12 @@ export default function GestionDetalleScreen() {
         setValores(iniciales);
       }
     } catch (error) {
-      console.error('Error al preparar formulario:', mensajeError(error));
-      Alert.alert('Error', mensajeError(error));
+      console.error('Error al preparar formulario:', mensajeDeError(error, 'No se pudo cargar el formulario.'));
+      mostrar(mensajeDeError(error, 'No se pudo cargar el formulario.'), { tipo: 'error' });
     } finally {
       setCargando(false);
     }
-  }, [camposVisibles, config, editando, id]);
+  }, [camposVisibles, config, editando, id, mostrar]);
 
   useEffect(() => {
     void Promise.resolve().then(cargar);
@@ -240,20 +233,12 @@ export default function GestionDetalleScreen() {
     const faltantes = camposVisibles.filter(
       (campo) => campo.requerido && !(valores[campo.nombre] ?? '').trim(),
     );
-    if (faltantes.length > 0) {
-      Alert.alert(
-        'Campos requeridos',
-        `Completa: ${faltantes.map((campo) => campo.etiqueta).join(', ')}.`,
-      );
-      return;
-    }
-
     const erroresValidados = validarCampos();
+    faltantes.forEach((campo) => {
+      erroresValidados[campo.nombre] = 'Este campo es obligatorio.';
+    });
     setErrores(erroresValidados);
-    if (Object.keys(erroresValidados).length > 0) {
-      Alert.alert('Datos inválidos', 'Revisa los campos marcados en rojo.');
-      return;
-    }
+    if (Object.keys(erroresValidados).length > 0) return;
 
     try {
       setGuardando(true);
@@ -266,24 +251,17 @@ export default function GestionDetalleScreen() {
         if (Object.keys(payloadBasico).length > 0) {
           await actualizarRecurso(config.endpoint, id as number, payloadBasico);
         }
-        await api.put(`/usuarios/${id}/rol`, { rolId: rolNuevo });
+        await cambiarRolUsuario(id as number, rolNuevo);
       } else if (editando) {
         await actualizarRecurso(config.endpoint, id as number, payload);
       } else {
         await crearRecurso(config.endpointCrear ?? config.endpoint, payload);
       }
 
-      Alert.alert('Listo', 'La información se guardó en el backend.', [
-        {
-          text: 'Ver listado',
-          onPress: () =>
-            router.replace(
-              `/gestion?recurso=${recurso}` as Parameters<typeof router.push>[0],
-            ),
-        },
-      ]);
+      mostrar('La información se guardó.', { tipo: 'exito' });
+      volverSeguro(`/gestion?recurso=${recurso}`);
     } catch (error) {
-      Alert.alert('Error', mensajeError(error));
+      mostrar(mensajeDeError(error, 'No se pudo guardar la información.'), { tipo: 'error' });
     } finally {
       setGuardando(false);
     }
@@ -307,10 +285,7 @@ export default function GestionDetalleScreen() {
         </Text>
 
         {cargando ? (
-          <View style={styles.cargando}>
-            <ActivityIndicator size="large" color="#087A35" />
-            <Text style={styles.ayuda}>Preparando formulario...</Text>
-          </View>
+          <SkeletonLista variante="detalle" cantidad={1} separacion={22} />
         ) : (
           <View style={styles.formulario}>
             {camposVisibles.map((campo) => {
@@ -413,8 +388,6 @@ const styles = StyleSheet.create({
   marca: { color: '#087A35', fontSize: 22, fontWeight: '900', letterSpacing: 4 },
   titulo: { color: '#202936', fontSize: 27, fontWeight: '800', marginTop: 16 },
   descripcion: { color: '#687385', fontSize: 14, marginTop: 8, lineHeight: 20 },
-  cargando: { alignItems: 'center', padding: 45 },
-  ayuda: { color: '#687385', marginTop: 12 },
   formulario: { marginTop: 22 },
   campo: { marginBottom: 18 },
   etiqueta: { color: '#374151', fontSize: 14, fontWeight: '700', marginBottom: 8 },
@@ -440,7 +413,7 @@ const styles = StyleSheet.create({
   textoOpcion: { color: '#374151', fontSize: 13 },
   textoOpcionSeleccionado: { color: '#065F33', fontWeight: '700' },
   sinOpciones: { color: '#B91C1C', fontSize: 13 },
-  error: { color: '#DC2626', fontSize: 12, marginTop: 6 },
+  error: { color: Colores.error, fontSize: Tipografia.ayuda, marginTop: 6 },
   boton: {
     backgroundColor: '#087A35',
     borderRadius: 10,

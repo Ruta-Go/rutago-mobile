@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -9,25 +8,19 @@ import {
   Text,
   View,
 } from 'react-native';
-import { isAxiosError, type AxiosError } from 'axios';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 
+import { SkeletonLista, useToast } from '@/components/ui';
+import { Colores, Tipografia } from '@/constants/tema';
 import { volverSeguro } from '@/utils/navegacion';
 
 import { NOMBRES_ESTADO_VEHICULO } from '@/constants/estados';
-import { api } from '@/services/api';
+import { useAccionesViaje } from '@/hooks/useAccionesViaje';
+import { obtenerViaje } from '@/services/viajes';
 import { listarVehiculos } from '@/services/catalogos';
 import type { Vehiculo, Viaje } from '@/types/rutago';
 import { tituloRuta } from '@/utils/viajes';
-
-function mensajeError(error: unknown): string {
-  const err = error as AxiosError<{ message?: string }>;
-  if (err.response?.data?.message) return err.response.data.message;
-  if (isAxiosError(error)) {
-    return `Error ${err.response?.status ?? 'de conexión'}: ${err.message}`;
-  }
-  return 'No se pudo aceptar el viaje.';
-}
+import { mensajeDeError } from '@/utils/mensajes';
 
 export default function AceptarViajeScreen() {
   const params = useLocalSearchParams<{ viajeId?: string }>();
@@ -37,33 +30,34 @@ export default function AceptarViajeScreen() {
   const [vehiculoId, setVehiculoId] = useState<number | null>(null);
   const [cargando, setCargando] = useState(true);
   const [refrescando, setRefrescando] = useState(false);
-  const [guardando, setGuardando] = useState(false);
+  const { aceptar } = useAccionesViaje();
+  const { mostrar } = useToast();
+  const [errorVehiculo, setErrorVehiculo] = useState<string | null>(null);
+  const guardando = aceptar.isPending;
 
   const cargar = useCallback(async () => {
     if (!Number.isFinite(viajeId) || viajeId <= 0) {
-      Alert.alert('Error', 'No se indicó un viaje válido.');
+      mostrar('No se indicó un viaje válido.', { tipo: 'error' });
       setCargando(false);
       return;
     }
     try {
-      const [viajeRespuesta, lista] = await Promise.all([
-        api.get<unknown>(`/viajes/${viajeId}`),
+      const [datosViaje, lista] = await Promise.all([
+        obtenerViaje(viajeId),
         listarVehiculos(),
       ]);
-      const datosViaje = (viajeRespuesta.data as { data?: Viaje }).data as
-        | Viaje
-        | undefined;
-      setViaje(datosViaje ?? null);
+      setViaje(datosViaje);
       setVehiculos(lista);
       if (datosViaje?.vehiculo?.id) setVehiculoId(datosViaje.vehiculo.id);
     } catch (error) {
-      console.error('Error al preparar aceptación:', mensajeError(error));
-      Alert.alert('Error', mensajeError(error));
+      const texto = mensajeDeError(error, 'No se pudo cargar el viaje.');
+      console.error('Error al preparar aceptación:', texto);
+      mostrar(texto, { tipo: 'error' });
     } finally {
       setCargando(false);
       setRefrescando(false);
     }
-  }, [viajeId]);
+  }, [mostrar, viajeId]);
 
   useEffect(() => {
     void Promise.resolve().then(cargar);
@@ -71,26 +65,15 @@ export default function AceptarViajeScreen() {
 
   const confirmar = async () => {
     if (vehiculoId == null) {
-      Alert.alert('Vehículo requerido', 'Selecciona el vehículo que usarás.');
+      setErrorVehiculo('Selecciona el vehículo que usarás.');
       return;
     }
     try {
-      setGuardando(true);
-      const respuesta = await api.patch<{ message?: string }>(
-        `/viajes/${viajeId}/aceptar`,
-        { vehiculoId },
-      );
-      Alert.alert('Listo', respuesta.data?.message ?? 'Viaje aceptado.', [
-        {
-          text: 'Ver mis viajes',
-          onPress: () =>
-            router.replace('/mis-viajes' as Parameters<typeof router.push>[0]),
-        },
-      ]);
+      const mensaje = await aceptar.mutateAsync({ viajeId, vehiculoId });
+      mostrar(mensaje ?? 'Viaje aceptado.', { tipo: 'exito' });
+      router.replace('/conductor/viajes');
     } catch (error) {
-      Alert.alert('Error', mensajeError(error));
-    } finally {
-      setGuardando(false);
+      mostrar(mensajeDeError(error, 'No se pudo aceptar el viaje.'), { tipo: 'error' });
     }
   };
 
@@ -122,10 +105,7 @@ export default function AceptarViajeScreen() {
         </Text>
 
         {cargando ? (
-          <View style={styles.estado}>
-            <ActivityIndicator size="large" color="#087A35" />
-            <Text style={styles.estadoTexto}>Consultando viaje y flota...</Text>
-          </View>
+          <SkeletonLista variante="detalle" cantidad={2} separacion={24} />
         ) : (
           <>
             {viaje && (
@@ -145,7 +125,7 @@ export default function AceptarViajeScreen() {
             {vehiculos.length === 0 ? (
               <Text style={styles.vacio}>
                 No hay vehículos registrados. Pide a un administrador o entidad que
-                los creе antes de aceptar.
+                los cree antes de aceptar.
               </Text>
             ) : (
               vehiculos.map((vehiculo) => {
@@ -157,7 +137,10 @@ export default function AceptarViajeScreen() {
                       styles.opcion,
                       vehiculoId === vehiculo.id && styles.opcionSeleccionada,
                     ]}
-                    onPress={() => setVehiculoId(vehiculo.id)}>
+                    onPress={() => {
+                      setVehiculoId(vehiculo.id);
+                      setErrorVehiculo(null);
+                    }}>
                     <Text
                       style={[
                         styles.opcionTitulo,
@@ -177,6 +160,11 @@ export default function AceptarViajeScreen() {
                 );
               })
             )}
+            {errorVehiculo ? (
+              <Text accessibilityRole="alert" style={styles.error}>
+                {errorVehiculo}
+              </Text>
+            ) : null}
 
             <Pressable
               style={[styles.boton, guardando && styles.botonDeshabilitado]}
@@ -196,6 +184,7 @@ export default function AceptarViajeScreen() {
 }
 
 const styles = StyleSheet.create({
+  error: { color: Colores.error, fontSize: Tipografia.ayuda, marginTop: 6 },
   container: { flex: 1, backgroundColor: '#FFFFFF' },
   contenido: { padding: 24, paddingTop: 65, paddingBottom: 40 },
   volver: { marginBottom: 22 },
@@ -203,8 +192,6 @@ const styles = StyleSheet.create({
   marca: { color: '#087A35', fontSize: 22, fontWeight: '900', letterSpacing: 4 },
   titulo: { color: '#202936', fontSize: 27, fontWeight: '800', marginTop: 16 },
   descripcion: { color: '#687385', fontSize: 14, marginTop: 8, lineHeight: 20 },
-  estado: { alignItems: 'center', padding: 35 },
-  estadoTexto: { color: '#687385', marginTop: 12 },
   tarjetaViaje: {
     borderWidth: 1,
     borderColor: '#E5E7EB',
