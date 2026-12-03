@@ -11,7 +11,7 @@ import {
 import { router } from 'expo-router';
 
 import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
-import { ConfirmModal, useToast } from '@/components/ui';
+import { ConfirmModal, SkeletonLista, useToast } from '@/components/ui';
 import { ROLES } from '@/constants/roles';
 import { Colores } from '@/constants/tema';
 import { useAccionesViaje } from '@/hooks/useAccionesViaje';
@@ -223,10 +223,7 @@ export default function ListaMisViajes({
         {cabecera}
 
         {cargando && (
-          <View style={styles.estado}>
-            <ActivityIndicator size="large" color="#087A35" />
-            <Text style={styles.estadoTexto}>Consultando tus viajes...</Text>
-          </View>
+          <SkeletonLista variante="tarjeta" cantidad={3} />
         )}
 
         {!cargando && visibles.length === 0 && (
@@ -472,8 +469,6 @@ export default function ListaMisViajes({
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
   contenido: { padding: 24, paddingTop: 52 },
-  estado: { alignItems: 'center', padding: 35 },
-  estadoTexto: { color: '#687385', marginTop: 12 },
   vacio: {
     alignItems: 'center',
     padding: 25,

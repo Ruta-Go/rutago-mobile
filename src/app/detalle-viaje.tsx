@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 
-import { ConfirmModal, useToast } from '@/components/ui';
+import { ConfirmModal, SkeletonLista, useToast } from '@/components/ui';
 import { ROLES } from '@/constants/roles';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 import { useAccionesViaje } from '@/hooks/useAccionesViaje';
@@ -166,10 +166,7 @@ export default function DetalleViajeScreen() {
           />
         }>
         {cargando && (
-          <View style={styles.estadoCarga}>
-            <ActivityIndicator size="large" color="#087A35" />
-            <Text style={styles.estadoTexto}>Consultando el viaje...</Text>
-          </View>
+          <SkeletonLista variante="detalle" cantidad={1} />
         )}
 
         {!cargando && error && (
@@ -298,8 +295,6 @@ const styles = StyleSheet.create({
   titulo: { fontSize: 20, fontWeight: '800', color: '#1F2937' },
   contenedor: { flex: 1, backgroundColor: '#F3F4F6' },
   contenido: { padding: 20, paddingBottom: 32 },
-  estadoCarga: { alignItems: 'center', padding: 35 },
-  estadoTexto: { color: '#6B7280', marginTop: 12 },
   aviso: {
     backgroundColor: '#FEE2E2',
     borderRadius: 12,

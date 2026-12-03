@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 
-import { useToast } from '@/components/ui';
+import { SkeletonLista, useToast } from '@/components/ui';
 import { Colores, Tipografia } from '@/constants/tema';
 import { volverSeguro } from '@/utils/navegacion';
 
@@ -105,10 +105,7 @@ export default function AceptarViajeScreen() {
         </Text>
 
         {cargando ? (
-          <View style={styles.estado}>
-            <ActivityIndicator size="large" color="#087A35" />
-            <Text style={styles.estadoTexto}>Consultando viaje y flota...</Text>
-          </View>
+          <SkeletonLista variante="detalle" cantidad={2} />
         ) : (
           <>
             {viaje && (
@@ -195,8 +192,6 @@ const styles = StyleSheet.create({
   marca: { color: '#087A35', fontSize: 22, fontWeight: '900', letterSpacing: 4 },
   titulo: { color: '#202936', fontSize: 27, fontWeight: '800', marginTop: 16 },
   descripcion: { color: '#687385', fontSize: 14, marginTop: 8, lineHeight: 20 },
-  estado: { alignItems: 'center', padding: 35 },
-  estadoTexto: { color: '#687385', marginTop: 12 },
   tarjetaViaje: {
     borderWidth: 1,
     borderColor: '#E5E7EB',

@@ -14,7 +14,7 @@ import {
   OPCIONES_ESTADO_CONDUCTOR,
   NOMBRES_ESTADO_CONDUCTOR,
 } from '@/constants/estados';
-import { ConfirmModal, Input, useToast } from '@/components/ui';
+import { ConfirmModal, Input, SkeletonLista, useToast } from '@/components/ui';
 import { ROLES, nombreRol } from '@/constants/roles';
 import { usePerfil } from '@/hooks/usePerfil';
 import { useSesion } from '@/hooks/useSesion';
@@ -223,10 +223,7 @@ export default function PerfilUsuario() {
         <EncabezadoPestana titulo="Mi perfil" subtitulo="Datos reales de tu cuenta de RutaGo" />
 
         {cargando ? (
-          <View style={styles.estado}>
-            <ActivityIndicator size="large" color="#087A35" />
-            <Text style={styles.estadoTexto}>Consultando tu perfil...</Text>
-          </View>
+          <SkeletonLista variante="tarjeta" cantidad={3} />
         ) : (
           <>
             <View style={styles.tarjeta}>
@@ -498,8 +495,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cerrarSesionTexto: { color: Colores.error, fontSize: Tipografia.boton, fontWeight: '700' },
-  estado: { alignItems: 'center', padding: 35 },
-  estadoTexto: { color: '#687385', marginTop: 12 },
   tarjeta: {
     borderWidth: 1,
     borderColor: '#E5E7EB',

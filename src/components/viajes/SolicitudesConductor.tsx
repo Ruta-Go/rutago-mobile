@@ -1,6 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -10,7 +9,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 
-import { useToast } from '@/components/ui';
+import { SkeletonLista, useToast } from '@/components/ui';
 import { useSolicitudesConductor } from '@/hooks/useViajes';
 import type { Viaje } from '@/types/rutago';
 import { fechaLegible, nombreEstado, tituloRuta } from '@/utils/viajes';
@@ -42,10 +41,7 @@ export default function SolicitudesConductor({ cabecera }: { cabecera?: ReactNod
       {cabecera}
 
       {cargando && (
-        <View style={styles.estado}>
-          <ActivityIndicator size="large" color="#087A35" />
-          <Text style={styles.estadoTexto}>Consultando solicitudes...</Text>
-        </View>
+        <SkeletonLista variante="tarjeta" cantidad={3} />
       )}
 
       {!cargando && solicitudes.length === 0 && (
@@ -95,8 +91,6 @@ export default function SolicitudesConductor({ cabecera }: { cabecera?: ReactNod
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
   contenido: { padding: 24, paddingTop: 52 },
-  estado: { alignItems: 'center', padding: 35 },
-  estadoTexto: { color: '#687385', marginTop: 12 },
   vacio: {
     alignItems: 'center',
     padding: 25,

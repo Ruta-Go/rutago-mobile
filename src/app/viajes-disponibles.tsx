@@ -10,7 +10,7 @@ import {
   View,
 } from "react-native";
 
-import { ConfirmModal, useToast } from "@/components/ui";
+import { ConfirmModal, SkeletonLista, useToast } from "@/components/ui";
 import { volverSeguro } from "@/utils/navegacion";
 
 import { useUnirseViaje } from "@/hooks/useUnirseViaje";
@@ -150,10 +150,7 @@ export default function ViajesDisponiblesScreen() {
         ))}
 
         {cargando && (
-          <View style={styles.estado}>
-            <ActivityIndicator size="large" color="#087A35" />
-            <Text style={styles.estadoTexto}>Consultando viajes...</Text>
-          </View>
+          <SkeletonLista variante="tarjeta" cantidad={3} />
         )}
 
         {!cargando && visibles.length === 0 && (
@@ -237,8 +234,6 @@ const styles = StyleSheet.create({
     marginTop: 22,
   },
   textoBoton: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
-  estado: { alignItems: "center", padding: 35 },
-  estadoTexto: { color: "#687385", marginTop: 12 },
   vacio: {
     alignItems: "center",
     padding: 25,

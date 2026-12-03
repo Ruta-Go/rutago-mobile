@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 
-import { useToast } from '@/components/ui';
+import { SkeletonLista, useToast } from '@/components/ui';
 import { Colores, Tipografia } from '@/constants/tema';
 import { volverSeguro } from '@/utils/navegacion';
 
@@ -285,10 +285,7 @@ export default function GestionDetalleScreen() {
         </Text>
 
         {cargando ? (
-          <View style={styles.cargando}>
-            <ActivityIndicator size="large" color="#087A35" />
-            <Text style={styles.ayuda}>Preparando formulario...</Text>
-          </View>
+          <SkeletonLista variante="detalle" cantidad={1} />
         ) : (
           <View style={styles.formulario}>
             {camposVisibles.map((campo) => {
@@ -391,8 +388,6 @@ const styles = StyleSheet.create({
   marca: { color: '#087A35', fontSize: 22, fontWeight: '900', letterSpacing: 4 },
   titulo: { color: '#202936', fontSize: 27, fontWeight: '800', marginTop: 16 },
   descripcion: { color: '#687385', fontSize: 14, marginTop: 8, lineHeight: 20 },
-  cargando: { alignItems: 'center', padding: 45 },
-  ayuda: { color: '#687385', marginTop: 12 },
   formulario: { marginTop: 22 },
   campo: { marginBottom: 18 },
   etiqueta: { color: '#374151', fontSize: 14, fontWeight: '700', marginBottom: 8 },

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -13,6 +12,7 @@ import { router, type Href } from 'expo-router';
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
 import { RECURSOS } from '@/constants/gestion';
 import { ROLES, nombreRol } from '@/constants/roles';
+import { SkeletonLista } from '@/components/ui';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 import { useSesion } from '@/hooks/useSesion';
 import { listarRecurso } from '@/services/recursos';
@@ -104,10 +104,7 @@ export default function PanelGestionScreen() {
         <EncabezadoPestana titulo="Panel de gestión" subtitulo={nombreRol(rolId)} />
 
         {cargando ? (
-          <View style={styles.cargando}>
-            <ActivityIndicator size="large" color="#087A35" />
-            <Text style={styles.ayuda}>Consultando módulos...</Text>
-          </View>
+          <SkeletonLista variante="lista" cantidad={4} />
         ) : (
           <View style={styles.rejilla}>
             {modulos.map((modulo) => (
@@ -145,8 +142,6 @@ export default function PanelGestionScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
   contenido: { padding: 24, paddingTop: 52, paddingBottom: 40 },
-  cargando: { alignItems: 'center', padding: 45 },
-  ayuda: { color: '#687385', marginTop: 12 },
   rejilla: { marginTop: 26 },
   tarjeta: {
     borderWidth: 1,

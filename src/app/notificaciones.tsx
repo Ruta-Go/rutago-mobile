@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { router, Stack } from 'expo-router';
 
-import { useToast } from '@/components/ui';
+import { SkeletonLista, useToast } from '@/components/ui';
 import { useRealtime } from '@/hooks/useRealtime';
 import { useNotificaciones } from '@/hooks/useNotificaciones';
 import type { Notificacion } from '@/types/rutago';
@@ -106,10 +106,7 @@ export default function NotificacionesScreen() {
         </View>
 
         {cargando && (
-          <View style={styles.estado}>
-            <ActivityIndicator size="large" color="#087A35" />
-            <Text style={styles.estadoTexto}>Consultando notificaciones...</Text>
-          </View>
+          <SkeletonLista variante="lista" cantidad={4} />
         )}
 
         {!cargando && notificaciones.length === 0 && (
@@ -175,8 +172,6 @@ const styles = StyleSheet.create({
   },
   titulo: { color: '#1F2937', fontSize: 22, fontWeight: '800' },
   marcarTodas: { color: '#087A35', fontSize: 13, fontWeight: '600' },
-  estado: { alignItems: 'center', padding: 35 },
-  estadoTexto: { color: '#6B7280', marginTop: 12 },
   vacio: {
     alignItems: 'center',
     padding: 25,

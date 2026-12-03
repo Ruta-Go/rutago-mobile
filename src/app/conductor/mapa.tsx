@@ -13,7 +13,7 @@ import { useLocalSearchParams } from 'expo-router';
 
 import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
-import { useToast } from '@/components/ui';
+import { SkeletonLista, useToast } from '@/components/ui';
 
 import {
   ESTADOS_VEHICULO,
@@ -372,10 +372,7 @@ export default function ReportarUbicacionScreen() {
             </Text>
           </View>
         ) : cargando ? (
-          <View style={styles.estado}>
-            <ActivityIndicator size="large" color="#087A35" />
-            <Text style={styles.estadoTexto}>Consultando viajes activos...</Text>
-          </View>
+          <SkeletonLista variante="lista" cantidad={2} />
         ) : viajes.length === 0 ? (
           <View style={styles.vacio}>
             <Text style={styles.icono}>📍</Text>
@@ -464,8 +461,6 @@ export default function ReportarUbicacionScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
   contenido: { padding: 24, paddingTop: 52, paddingBottom: 40 },
-  estado: { alignItems: 'center', padding: 35 },
-  estadoTexto: { color: '#687385', marginTop: 12 },
   vacio: {
     alignItems: 'center',
     padding: 25,

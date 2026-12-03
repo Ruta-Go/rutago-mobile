@@ -13,7 +13,7 @@ import { router } from 'expo-router';
 
 import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
-import { ConfirmModal, useToast } from '@/components/ui';
+import { ConfirmModal, SkeletonLista, useToast } from '@/components/ui';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 
 import {
@@ -275,12 +275,7 @@ export default function BuscarViajesScreen() {
         <Text style={styles.resultados}>Viajes disponibles</Text>
 
         {cargando && (
-          <View style={styles.estado}>
-            <ActivityIndicator size="large" color="#087A35" />
-            <Text style={styles.estadoTexto}>
-              Consultando rutas disponibles...
-            </Text>
-          </View>
+          <SkeletonLista variante="tarjeta" cantidad={3} />
         )}
 
         {!cargando && busquedaRealizada && resultados.length === 0 && (
@@ -493,14 +488,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginTop: 32,
     marginBottom: 15,
-  },
-  estado: {
-    alignItems: 'center',
-    padding: 30,
-  },
-  estadoTexto: {
-    color: '#687385',
-    marginTop: 12,
   },
   vacio: {
     alignItems: 'center',

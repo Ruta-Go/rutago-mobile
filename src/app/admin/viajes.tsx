@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -13,6 +12,7 @@ import { router } from 'expo-router';
 import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
 import { FiltroSegmentado, type OpcionFiltro } from '@/components/navegacion/FiltroSegmentado';
+import { SkeletonLista } from '@/components/ui';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 import { useViajesAdmin } from '@/hooks/useViajes';
 import { textoDeError } from '@/utils/mensajes';
@@ -89,7 +89,7 @@ export default function ViajesAdmin() {
       />
       <FiltroSegmentado opciones={OPCIONES} valor={filtro} alCambiar={setFiltro} />
 
-      {cargando && <ActivityIndicator size="large" color={Colores.primario} style={styles.carga} />}
+      {cargando && <SkeletonLista variante="tarjeta" cantidad={3} />}
 
       {!cargando && error && <Text style={styles.error}>{error}</Text>}
 
@@ -162,7 +162,6 @@ export default function ViajesAdmin() {
 const styles = StyleSheet.create({
   contenedor: { flex: 1, backgroundColor: Colores.blanco },
   contenido: { padding: Espacios.xxl, paddingTop: 52 },
-  carga: { marginTop: Espacios.xxxl },
   error: { color: Colores.error, fontSize: Tipografia.cuerpo, marginTop: Espacios.lg },
   vacio: {
     color: Colores.textoSecundario,
