@@ -57,7 +57,13 @@
       ],
       "expo-status-bar",
       "expo-web-browser",
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-notifications",
+        {
+          "color": "#087A35"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
