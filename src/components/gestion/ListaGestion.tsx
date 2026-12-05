@@ -8,8 +8,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
+import { Colores } from '@/constants/tema';
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
 import { ConfirmModal, SkeletonLista, useToast } from '@/components/ui';
 import { volverSeguro } from '@/utils/navegacion';
@@ -140,7 +142,8 @@ export default function ListaGestion({ recursoFijo }: { recursoFijo?: string }) 
         ) : (
           <>
             <Pressable style={styles.volver} onPress={() => volverSeguro('/admin/panel')}>
-              <Text style={styles.volverTexto}>← Volver</Text>
+              <MaterialCommunityIcons name="arrow-left" size={18} color={Colores.primario} />
+              <Text style={styles.volverTexto}>Volver</Text>
             </Pressable>
 
             <Text style={styles.marca}>RUTA GO</Text>
@@ -243,7 +246,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
   contenido: { padding: 24, paddingTop: 65, paddingBottom: 40 },
   centro: { justifyContent: 'center', padding: 30 },
-  volver: { marginBottom: 22 },
+  volver: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginBottom: 22 },
   volverTexto: { color: '#087A35', fontSize: 15, fontWeight: '700' },
   marca: { color: '#087A35', fontSize: 22, fontWeight: '900', letterSpacing: 4 },
   titulo: { color: '#202936', fontSize: 27, fontWeight: '800', marginTop: 16 },

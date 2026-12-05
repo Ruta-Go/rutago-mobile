@@ -7,6 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { isAxiosError } from 'axios';
 import { useLocalSearchParams } from 'expo-router';
@@ -20,6 +21,7 @@ import {
   ESTADOS_VIAJE,
 } from '@/constants/estados';
 import { ROLES } from '@/constants/roles';
+import { Colores } from '@/constants/tema';
 import { useSesion } from '@/hooks/useSesion';
 import { obtenerUbicacionVehiculo, reportarUbicacionVehiculo } from '@/services/vehiculos';
 import { listarMisViajes } from '@/services/viajes';
@@ -365,7 +367,7 @@ export default function ReportarUbicacionScreen() {
 
         {rolId !== ROLES.CONDUCTOR ? (
           <View style={styles.vacio}>
-            <Text style={styles.icono}>🔒</Text>
+            <MaterialCommunityIcons name="lock-outline" size={38} color={Colores.primario} />
             <Text style={styles.vacioTitulo}>Acceso de conductor</Text>
             <Text style={styles.vacioTexto}>
               El reporte de GPS está disponible únicamente para conductores con un viaje activo.
@@ -375,7 +377,7 @@ export default function ReportarUbicacionScreen() {
           <SkeletonLista variante="lista" cantidad={2} separacion={24} />
         ) : viajes.length === 0 ? (
           <View style={styles.vacio}>
-            <Text style={styles.icono}>📍</Text>
+            <MaterialCommunityIcons name="map-marker-off-outline" size={38} color={Colores.primario} />
             <Text style={styles.vacioTitulo}>No tienes viajes con vehículo asignado</Text>
             <Text style={styles.vacioTexto}>
               Acepta una solicitud y selecciona un vehículo para habilitar el GPS.
@@ -468,7 +470,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#E6F4EC',
     borderRadius: 15,
   },
-  icono: { fontSize: 38 },
   vacioTitulo: { color: '#087A35', fontWeight: '800', fontSize: 16, marginTop: 12 },
   vacioTexto: {
     color: '#687385',

@@ -8,6 +8,7 @@ import {
   Pressable,
   View,
 } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
 
@@ -280,7 +281,7 @@ export default function BuscarViajesScreen() {
 
         {!cargando && busquedaRealizada && resultados.length === 0 && (
           <View style={styles.vacio}>
-            <Text style={styles.icono}>🚗</Text>
+            <MaterialCommunityIcons name="bus-alert" size={38} color={Colores.primario} />
             <Text style={styles.vacioTitulo}>No encontramos rutas</Text>
             <Text style={styles.vacioTexto}>
               {ubicacion
@@ -495,9 +496,6 @@ const styles = StyleSheet.create({
     marginTop: 5,
     backgroundColor: '#E6F4EC',
     borderRadius: 15,
-  },
-  icono: {
-    fontSize: 38,
   },
   vacioTitulo: {
     color: '#087A35',

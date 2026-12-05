@@ -8,9 +8,11 @@ import {
   View,
 } from 'react-native';
 import { router, type Href } from 'expo-router';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
 import { RECURSOS } from '@/constants/gestion';
+import type { NombreIcono } from '@/constants/navegacion';
 import { ROLES, nombreRol } from '@/constants/roles';
 import { SkeletonLista } from '@/components/ui';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
@@ -22,23 +24,23 @@ type Modulo = {
   clave: string;
   titulo: string;
   descripcion: string;
-  icono: string;
+  icono: NombreIcono;
   ruta: Href;
   recurso?: keyof typeof RECURSOS;
 };
 
 const MODULOS_ADMIN: Modulo[] = [
-  { clave: 'usuarios', titulo: 'Usuarios', descripcion: 'Cuentas, roles y estado', icono: '👥', ruta: '/admin/usuarios', recurso: 'usuarios' },
-  { clave: 'conductores', titulo: 'Conductores', descripcion: 'Licencias y estados', icono: '🧑‍✈️', ruta: '/gestion?recurso=conductores', recurso: 'conductores' },
-  { clave: 'pasajeros', titulo: 'Pasajeros', descripcion: 'Datos y documentos', icono: '🎫', ruta: '/gestion?recurso=pasajeros', recurso: 'pasajeros' },
-  { clave: 'vehiculos', titulo: 'Vehículos', descripcion: 'Placas, estados y GPS', icono: '🚐', ruta: '/gestion?recurso=vehiculos', recurso: 'vehiculos' },
-  { clave: 'rutas', titulo: 'Rutas', descripcion: 'Orígenes y destinos reales', icono: '🧭', ruta: '/gestion?recurso=rutas', recurso: 'rutas' },
-  { clave: 'horarios', titulo: 'Horarios', descripcion: 'Salidas y frecuencias', icono: '🕒', ruta: '/gestion?recurso=horarios', recurso: 'horarios' },
-  { clave: 'viajes', titulo: 'Viajes', descripcion: 'Estados y asignaciones', icono: '🚗', ruta: '/gestion?recurso=viajes', recurso: 'viajes' },
-  { clave: 'comunas', titulo: 'Comunas', descripcion: 'Catálogo de ubicación', icono: '📍', ruta: '/gestion?recurso=comunas', recurso: 'comunas' },
-  { clave: 'barrios', titulo: 'Barrios', descripcion: 'Catálogo de ubicación', icono: '🏘️', ruta: '/gestion?recurso=barrios', recurso: 'barrios' },
-  { clave: 'notificacion', titulo: 'Enviar notificación', descripcion: 'Aviso interno real por usuario', icono: '🔔', ruta: '/crear-notificacion' },
-  { clave: 'perfil', titulo: 'Mi perfil', descripcion: 'Datos de tu cuenta y contraseña', icono: '👤', ruta: '/mi-perfil' },
+  { clave: 'usuarios', titulo: 'Usuarios', descripcion: 'Cuentas, roles y estado', icono: 'account-group', ruta: '/admin/usuarios', recurso: 'usuarios' },
+  { clave: 'conductores', titulo: 'Conductores', descripcion: 'Licencias y estados', icono: 'card-account-details', ruta: '/gestion?recurso=conductores', recurso: 'conductores' },
+  { clave: 'pasajeros', titulo: 'Pasajeros', descripcion: 'Datos y documentos', icono: 'ticket-account', ruta: '/gestion?recurso=pasajeros', recurso: 'pasajeros' },
+  { clave: 'vehiculos', titulo: 'Vehículos', descripcion: 'Placas, estados y GPS', icono: 'bus', ruta: '/gestion?recurso=vehiculos', recurso: 'vehiculos' },
+  { clave: 'rutas', titulo: 'Rutas', descripcion: 'Orígenes y destinos reales', icono: 'map-marker-path', ruta: '/gestion?recurso=rutas', recurso: 'rutas' },
+  { clave: 'horarios', titulo: 'Horarios', descripcion: 'Salidas y frecuencias', icono: 'clock-outline', ruta: '/gestion?recurso=horarios', recurso: 'horarios' },
+  { clave: 'viajes', titulo: 'Viajes', descripcion: 'Estados y asignaciones', icono: 'car', ruta: '/gestion?recurso=viajes', recurso: 'viajes' },
+  { clave: 'comunas', titulo: 'Comunas', descripcion: 'Catálogo de ubicación', icono: 'map-marker', ruta: '/gestion?recurso=comunas', recurso: 'comunas' },
+  { clave: 'barrios', titulo: 'Barrios', descripcion: 'Catálogo de ubicación', icono: 'home-group', ruta: '/gestion?recurso=barrios', recurso: 'barrios' },
+  { clave: 'notificacion', titulo: 'Enviar notificación', descripcion: 'Aviso interno real por usuario', icono: 'bell-outline', ruta: '/crear-notificacion' },
+  { clave: 'perfil', titulo: 'Mi perfil', descripcion: 'Datos de tu cuenta y contraseña', icono: 'account', ruta: '/mi-perfil' },
 ];
 
 export default function PanelGestionScreen() {
@@ -113,7 +115,12 @@ export default function PanelGestionScreen() {
                 testID={`modulo-${modulo.clave}`}
                 style={styles.tarjeta}
                 onPress={() => router.push(modulo.ruta)}>
-                <Text style={styles.icono}>{modulo.icono}</Text>
+                <MaterialCommunityIcons
+                  name={modulo.icono}
+                  size={26}
+                  color={Colores.primario}
+                  style={styles.icono}
+                />
                 <Text style={styles.tarjetaTitulo}>{modulo.titulo}</Text>
                 <Text style={styles.tarjetaDescripcion}>{modulo.descripcion}</Text>
                 {modulo.clave in conteos && (
@@ -150,7 +157,7 @@ const styles = StyleSheet.create({
     padding: 17,
     marginBottom: 12,
   },
-  icono: { fontSize: 26, marginBottom: 8 },
+  icono: { marginBottom: 8 },
   tarjetaTitulo: { color: '#202936', fontSize: 17, fontWeight: '800' },
   tarjetaDescripcion: { color: '#687385', fontSize: 13, marginTop: 5, lineHeight: 19 },
   conteo: { color: '#087A35', fontSize: 13, fontWeight: '700', marginTop: 9 },

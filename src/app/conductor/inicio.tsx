@@ -7,8 +7,11 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 
+import type { NombreIcono } from '@/constants/navegacion';
 import { esRolValido, nombreRol } from '@/constants/roles';
+import { Colores } from '@/constants/tema';
 import { useRealtime } from '@/hooks/useRealtime';
 import { useResponsivo } from '@/hooks/useResponsivo';
 import { useSesion } from '@/hooks/useSesion';
@@ -17,7 +20,7 @@ import { useNotificaciones } from '@/hooks/useNotificaciones';
 type Opcion = {
   titulo: string;
   descripcion: string;
-  icono: string;
+  icono: NombreIcono;
   badge?: number;
   ruta: '/conductor/viajes' | '/conductor/mapa' | '/conductor/perfil' | '/notificaciones';
 };
@@ -26,25 +29,25 @@ const OPCIONES: Opcion[] = [
   {
     titulo: 'Solicitudes y viajes',
     descripcion: 'Acepta solicitudes y administra tus recorridos',
-    icono: '🚘',
+    icono: 'steering',
     ruta: '/conductor/viajes',
   },
   {
     titulo: 'Reportar ubicación',
     descripcion: 'Envía tu GPS real del vehículo asignado',
-    icono: '📍',
+    icono: 'map-marker-radius',
     ruta: '/conductor/mapa',
   },
   {
     titulo: 'Notificaciones',
     descripcion: 'Avisos de tus viajes',
-    icono: '🔔',
+    icono: 'bell-outline',
     ruta: '/notificaciones',
   },
   {
     titulo: 'Mi perfil',
     descripcion: 'Consulta y actualiza tus datos',
-    icono: '👤',
+    icono: 'account',
     ruta: '/conductor/perfil',
   },
 ];
@@ -120,7 +123,7 @@ export default function InicioConductor() {
             ]}
             onPress={() => router.push(opcion.ruta)}>
             <View style={styles.icono}>
-              <Text style={styles.iconoTexto}>{opcion.icono}</Text>
+              <MaterialCommunityIcons name={opcion.icono} size={24} color={Colores.primario} />
               {opcion.badge ? (
                 <View style={styles.badge}>
                   <Text style={styles.badgeTexto}>
@@ -237,9 +240,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#E6F4EC',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  iconoTexto: {
-    fontSize: 23,
   },
   badge: {
     position: 'absolute',
