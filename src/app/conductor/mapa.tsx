@@ -88,7 +88,7 @@ export default function ReportarUbicacionScreen() {
       }
     } catch (error) {
       const mensaje = mensajeDeError(error, 'No se pudieron cargar tus viajes activos.');
-      console.error('Error al cargar viajes activos:', mensaje);
+      console.warn('Error al cargar viajes activos:', mensaje);
       mostrar(mensaje, { tipo: 'error' });
     } finally {
       setCargando(false);
