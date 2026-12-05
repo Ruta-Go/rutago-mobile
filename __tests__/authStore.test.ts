@@ -14,10 +14,15 @@ jest.mock('expo-router', () => ({
   router: { replace: jest.fn() },
 }));
 
+jest.mock('@/services/gpsFondo', () => ({
+  detenerGpsFondo: jest.fn(async () => undefined),
+}));
+
 import Storage from 'expo-sqlite/kv-store';
 import { router } from 'expo-router';
 import * as moduloApi from '@/services/api';
 import * as moduloAuth from '@/services/authService';
+import { detenerGpsFondo } from '@/services/gpsFondo';
 import {
   iniciarSincronizacionSesion,
   useAuthStore,
@@ -94,6 +99,7 @@ describe('authStore', () => {
     await useAuthStore.getState().cerrarSesion();
 
     expect(logout).toHaveBeenCalledTimes(1);
+    expect(detenerGpsFondo).toHaveBeenCalledTimes(1);
     expect(reemplazar).toHaveBeenCalledWith('/');
     expect(useAuthStore.getState().token).toBeNull();
   });

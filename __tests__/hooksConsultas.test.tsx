@@ -16,6 +16,10 @@ jest.mock('@/services/viajes', () => ({
   obtenerViajeConCache: jest.fn(),
 }));
 
+jest.mock('@/services/gpsFondo', () => ({
+  detenerGpsFondo: jest.fn(async () => undefined),
+}));
+
 jest.mock('@/services/notificaciones', () => ({
   listarNotificacionesConCache: jest.fn(),
   marcarNotificacionLeida: jest.fn(),
@@ -50,6 +54,7 @@ import {
   crearClienteConsultas,
   opcionesPersistencia,
 } from '@/services/consultas';
+import { detenerGpsFondo } from '@/services/gpsFondo';
 import * as notificaciones from '@/services/notificaciones';
 import * as perfil from '@/services/perfil';
 import * as viajes from '@/services/viajes';
@@ -91,7 +96,22 @@ describe('useMisViajes y useAccionesViaje', () => {
 
     expect(viajes.cambiarEstadoViaje).toHaveBeenCalledWith(1, 'iniciar');
     await waitFor(() => expect(viajes.listarMisViajesConCache).toHaveBeenCalledTimes(2));
+    expect(detenerGpsFondo).not.toHaveBeenCalled();
   });
+
+  it.each(['finalizar', 'cancelar'] as const)(
+    'detiene el GPS en segundo plano al %s el viaje',
+    async (accion) => {
+      mock(viajes.cambiarEstadoViaje).mockResolvedValue('Listo.');
+
+      const { result } = await renderHook(() => useAccionesViaje(), { wrapper: Proveedor });
+      await act(async () => {
+        await result.current.cambiarEstado.mutateAsync({ viajeId: 1, accion });
+      });
+
+      expect(detenerGpsFondo).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('indica cuando los viajes vienen de la caché sin conexión', async () => {
     mock(viajes.listarMisViajesConCache).mockResolvedValue({ datos: [], offline: true });

@@ -15,6 +15,7 @@ import { useSincronizacionUniones } from '@/hooks/useSincronizacionUniones';
 import { iniciarSincronizacionAutomatica } from '@/services/colaOffline';
 import { clienteConsultas, opcionesPersistencia } from '@/services/consultas';
 import { FUENTES_ICONOS } from '@/services/fuentes';
+import '@/services/gpsFondo';
 import { GestorNotificaciones } from '@/components/notificaciones/GestorNotificaciones';
 
 void SplashScreen.preventAutoHideAsync();

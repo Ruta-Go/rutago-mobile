@@ -6,6 +6,7 @@ import { leerSesion, suscribirseASesion } from "@/services/api";
 import { getUser, logout, type UsuarioAuth } from "@/services/authService";
 import { vaciarCola } from "@/services/colaOffline";
 import { borrarDatosGuardados } from "@/services/consultas";
+import { detenerGpsFondo } from "@/services/gpsFondo";
 import { useUnionesStore } from "@/store/unionesStore";
 
 export type UsuarioSesion = UsuarioAuth;
@@ -85,6 +86,9 @@ export const useAuthStore = create<EstadoAuth>((set, get) => ({
   },
 
   cerrarSesion: async () => {
+    await detenerGpsFondo().catch((error) =>
+      console.warn("[gps-fondo] no se pudo detener al cerrar sesión", error),
+    );
     await logout();
 
     await vaciarCola();
