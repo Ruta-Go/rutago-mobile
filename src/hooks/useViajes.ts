@@ -7,7 +7,7 @@ import {
   listarDisponiblesPasajero,
   listarMisViajesConCache,
   listarViajesAdmin,
-  obtenerViaje,
+  obtenerViajeConCache,
 } from '@/services/viajes';
 import type { Viaje } from '@/types/rutago';
 
@@ -76,11 +76,11 @@ export function useDetalleViaje(viajeId: number): EstadoConsulta & { viaje: Viaj
   const valido = Number.isInteger(viajeId) && viajeId > 0;
   const consulta = useQuery({
     queryKey: CLAVES.viaje(viajeId),
-    queryFn: () => obtenerViaje(viajeId),
+    queryFn: () => obtenerViajeConCache(viajeId),
     enabled: valido,
   });
   return {
-    viaje: consulta.data ?? null,
+    viaje: consulta.data?.datos ?? null,
     ...estadoDe(consulta),
     cargando: valido && consulta.isPending,
   };

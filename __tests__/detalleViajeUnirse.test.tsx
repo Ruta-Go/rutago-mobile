@@ -32,6 +32,7 @@ jest.mock('@/components/ui/Toast', () => ({
 import type { ReactElement } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import Storage from 'expo-sqlite/kv-store';
 
 import DetalleViajeScreen from '@/app/detalle-viaje';
 import * as moduloSesion from '@/hooks/useSesion';
@@ -46,6 +47,7 @@ const sesion = (moduloSesion as unknown as {
 }).__sesion;
 const obtener = api.get as jest.Mock;
 const ejecutar = mutarConCola as jest.Mock;
+const almacen = (Storage as unknown as { __almacen: Map<string, string> }).__almacen;
 
 function conConsultas(pantalla: ReactElement) {
   return <QueryClientProvider client={crearClienteConsultas(Infinity)}>{pantalla}</QueryClientProvider>;
@@ -75,6 +77,7 @@ describe('detalle de viaje: unirse', () => {
     jest.clearAllMocks();
     useUnionesStore.setState({ uniones: {} });
     sesion.usuario = { id: 50, rolId: 3 };
+    almacen.clear();
   });
 
   it('permite al pasajero unirse desde el detalle y recarga el viaje', async () => {
@@ -158,5 +161,33 @@ describe('detalle de viaje: unirse', () => {
     await screen.findByText('ABC123');
 
     expect(screen.queryByTestId('boton-unirse')).toBeNull();
+  });
+});
+
+describe('detalle de viaje sin conexión', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    sesion.usuario = { id: 50, rolId: 3 };
+    almacen.clear();
+  });
+
+  it('muestra el viaje guardado sin el mensaje de error', async () => {
+    responderViaje(viajeBase());
+    const primera = await render(conConsultas(<DetalleViajeScreen />));
+    await screen.findByText('ABC123');
+    await primera.unmount();
+
+    obtener.mockRejectedValue(new Error('Network Error'));
+    await render(conConsultas(<DetalleViajeScreen />));
+
+    expect(await screen.findByText('ABC123')).toBeTruthy();
+    expect(screen.queryByText(/Network Error/)).toBeNull();
+  });
+
+  it('sin viaje guardado muestra el error', async () => {
+    obtener.mockRejectedValue(new Error('Network Error'));
+    await render(conConsultas(<DetalleViajeScreen />));
+
+    expect(await screen.findByText(/Network Error/)).toBeTruthy();
   });
 });

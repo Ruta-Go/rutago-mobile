@@ -17,7 +17,7 @@ jest.mock('@/services/recursos', () => ({
 import { AxiosError, AxiosHeaders } from 'axios';
 
 import { api } from '@/services/api';
-import { buscarRutasPorParadas } from '@/services/catalogos';
+import { buscarRutasPorParadas, listarBarriosConCache } from '@/services/catalogos';
 import { mutarConCola } from '@/services/colaOffline';
 import { cambiarContrasena, cambiarEstadoConductor } from '@/services/perfil';
 import { listarRecurso } from '@/services/recursos';
@@ -163,6 +163,18 @@ describe('búsqueda de rutas', () => {
   it('propaga los demás errores', async () => {
     http.get.mockRejectedValue(errorHttp(500));
     await expect(buscarRutasPorParadas('A', 'B')).rejects.toBeInstanceOf(AxiosError);
+  });
+});
+
+describe('catálogo de barrios', () => {
+  it('sin red devolvió los barrios guardados la última vez', async () => {
+    const barrios = [{ id: 1, nombre: 'Bellavista' }];
+    http.get.mockResolvedValueOnce({ data: { data: barrios } });
+    await listarBarriosConCache();
+
+    http.get.mockRejectedValueOnce(new AxiosError('Network Error', 'ERR_NETWORK'));
+
+    await expect(listarBarriosConCache()).resolves.toEqual(barrios);
   });
 });
 

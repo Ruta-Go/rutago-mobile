@@ -13,7 +13,7 @@ jest.mock('@/services/viajes', () => ({
   listarDisponiblesConductor: jest.fn(),
   listarDisponiblesPasajero: jest.fn(),
   listarViajesAdmin: jest.fn(),
-  obtenerViaje: jest.fn(),
+  obtenerViajeConCache: jest.fn(),
 }));
 
 jest.mock('@/services/notificaciones', () => ({
@@ -40,7 +40,16 @@ import { useNotificaciones } from '@/hooks/useNotificaciones';
 import { usePerfil } from '@/hooks/usePerfil';
 import * as moduloSesion from '@/hooks/useSesion';
 import { useMisViajes } from '@/hooks/useViajes';
-import { crearClienteConsultas } from '@/services/consultas';
+import { dehydrate } from '@tanstack/react-query';
+import Storage from 'expo-sqlite/kv-store';
+
+import {
+  CLAVES,
+  borrarDatosGuardados,
+  clienteConsultas,
+  crearClienteConsultas,
+  opcionesPersistencia,
+} from '@/services/consultas';
 import * as notificaciones from '@/services/notificaciones';
 import * as perfil from '@/services/perfil';
 import * as viajes from '@/services/viajes';
@@ -164,5 +173,51 @@ describe('usePerfil', () => {
     });
 
     await waitFor(() => expect(result.current.perfil?.conductor?.licenciaConducir).toBe('B2'));
+  });
+});
+
+describe('caché guardada en el celular', () => {
+  const almacen = (Storage as unknown as { __almacen: Map<string, string> }).__almacen;
+
+  it('guarda viajes, perfil y notificaciones, y nada más', () => {
+    const cliente = crearClienteConsultas(Infinity);
+    cliente.setQueryData(CLAVES.misViajes(1), { datos: [], offline: false });
+    cliente.setQueryData(CLAVES.viaje(4), { id: 4 });
+    cliente.setQueryData(CLAVES.perfil(1), { id: 1 });
+    cliente.setQueryData(CLAVES.notificaciones(1), []);
+    cliente.setQueryData(['catalogos', 'roles'], []);
+
+    const guardadas = dehydrate(cliente, opcionesPersistencia.dehydrateOptions).queries.map(
+      (consulta) => consulta.queryKey[0],
+    );
+
+    expect(guardadas.sort()).toEqual(['notificaciones', 'perfil', 'viajes', 'viajes']);
+    cliente.clear();
+  });
+
+  it('no guarda consultas que fallaron', async () => {
+    const cliente = crearClienteConsultas(Infinity);
+    await cliente
+      .fetchQuery({ queryKey: CLAVES.viaje(9), queryFn: () => Promise.reject(new Error('sin red')) })
+      .catch(() => undefined);
+
+    expect(dehydrate(cliente, opcionesPersistencia.dehydrateOptions).queries).toHaveLength(0);
+    cliente.clear();
+  });
+
+  it('dura lo mismo en memoria que guardada, como pide TanStack', () => {
+    expect(clienteConsultas.getDefaultOptions().queries?.gcTime).toBe(opcionesPersistencia.maxAge);
+  });
+
+  it('al cerrar sesión borra la caché en memoria, la guardada y la offline', async () => {
+    clienteConsultas.setQueryData(CLAVES.perfil(1), { id: 1 });
+    almacen.set('rutago_consultas', '{}');
+    almacen.set('rutago_cache_mis-viajes-1', '[]');
+
+    await borrarDatosGuardados();
+
+    expect(clienteConsultas.getQueryData(CLAVES.perfil(1))).toBeUndefined();
+    expect(almacen.has('rutago_consultas')).toBe(false);
+    expect(almacen.has('rutago_cache_mis-viajes-1')).toBe(false);
   });
 });
