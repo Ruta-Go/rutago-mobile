@@ -5,7 +5,8 @@ import { esRolValido } from "@/constants/roles";
 import { leerSesion, suscribirseASesion } from "@/services/api";
 import { getUser, logout, type UsuarioAuth } from "@/services/authService";
 import { vaciarCola } from "@/services/colaOffline";
-import { clienteConsultas } from "@/services/consultas";
+import { borrarDatosGuardados } from "@/services/consultas";
+import { detenerGpsFondo } from "@/services/gpsFondo";
 import { useUnionesStore } from "@/store/unionesStore";
 
 export type UsuarioSesion = UsuarioAuth;
@@ -85,10 +86,16 @@ export const useAuthStore = create<EstadoAuth>((set, get) => ({
   },
 
   cerrarSesion: async () => {
+    await detenerGpsFondo().catch((error) =>
+      console.warn("[gps-fondo] no se pudo detener al cerrar sesión", error),
+    );
     await logout();
 
     await vaciarCola();
-    clienteConsultas.clear();
+    // Cerrar sesión no puede quedarse a medias porque falle el almacenamiento.
+    await borrarDatosGuardados().catch((error) =>
+      console.warn("[sesión] no se pudo borrar la caché guardada", error),
+    );
     useUnionesStore.getState().limpiar();
     set({ token: null, usuario: null, cargando: false, bloqueada: false });
     router.replace("/");

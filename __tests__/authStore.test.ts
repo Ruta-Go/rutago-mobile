@@ -14,9 +14,15 @@ jest.mock('expo-router', () => ({
   router: { replace: jest.fn() },
 }));
 
+jest.mock('@/services/gpsFondo', () => ({
+  detenerGpsFondo: jest.fn(async () => undefined),
+}));
+
+import Storage from 'expo-sqlite/kv-store';
 import { router } from 'expo-router';
 import * as moduloApi from '@/services/api';
 import * as moduloAuth from '@/services/authService';
+import { detenerGpsFondo } from '@/services/gpsFondo';
 import {
   iniciarSincronizacionSesion,
   useAuthStore,
@@ -93,8 +99,23 @@ describe('authStore', () => {
     await useAuthStore.getState().cerrarSesion();
 
     expect(logout).toHaveBeenCalledTimes(1);
+    expect(detenerGpsFondo).toHaveBeenCalledTimes(1);
     expect(reemplazar).toHaveBeenCalledWith('/');
     expect(useAuthStore.getState().token).toBeNull();
+  });
+
+  it('cierra la sesión aunque falle borrar la caché guardada', async () => {
+    useAuthStore.setState({ token: 'token', usuario: { id: 1, rolId: 3 }, cargando: false });
+    const getAllKeys = Storage.getAllKeys as jest.Mock;
+    getAllKeys.mockRejectedValueOnce(new Error('SQLite no disponible'));
+    const aviso = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await useAuthStore.getState().cerrarSesion();
+
+    expect(useAuthStore.getState().token).toBeNull();
+    expect(reemplazar).toHaveBeenCalledWith('/');
+    expect(aviso).toHaveBeenCalled();
+    aviso.mockRestore();
   });
 
   it('sincroniza el store con los cambios de sesión de la API', () => {

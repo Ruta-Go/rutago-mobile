@@ -46,7 +46,7 @@ export default function CrearViajeScreen() {
         }
       } catch (error) {
         const mensaje = mensajeDeError(error, 'No se pudieron cargar las rutas.');
-        console.error('Error al cargar rutas:', mensaje);
+        console.warn('Error al cargar rutas:', mensaje);
         mostrar(mensaje, { tipo: 'error' });
       } finally {
         if (activo) setCargando(false);
@@ -77,7 +77,7 @@ export default function CrearViajeScreen() {
         if (activo) setHorarios(lista);
       } catch (error) {
         const mensaje = mensajeDeError(error, 'No se pudieron cargar los horarios.');
-        console.error('Error al cargar horarios:', mensaje);
+        console.warn('Error al cargar horarios:', mensaje);
         mostrar(mensaje, { tipo: 'error' });
       }
     };

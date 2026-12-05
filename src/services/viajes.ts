@@ -45,6 +45,12 @@ export async function obtenerViaje(viajeId: number): Promise<Viaje | null> {
   return extraerDatos<Viaje>(respuesta.data) ?? null;
 }
 
+export function obtenerViajeConCache(
+  viajeId: number,
+): Promise<{ datos: Viaje | null; offline: boolean }> {
+  return obtenerConCache<Viaje | null>(`viaje-${viajeId}`, () => obtenerViaje(viajeId));
+}
+
 export async function crearViaje(datos: DatosNuevoViaje): Promise<string | undefined> {
   const respuesta = await api.post<RespuestaMensaje>('/viajes', datos);
   return respuesta.data?.message;

@@ -169,7 +169,7 @@ export default function DetalleViajeScreen() {
           <SkeletonLista variante="detalle" cantidad={1} />
         )}
 
-        {!cargando && error && (
+        {!cargando && error && !viaje && (
           <View style={styles.aviso}>
             <Text style={styles.avisoError}>{error}</Text>
           </View>

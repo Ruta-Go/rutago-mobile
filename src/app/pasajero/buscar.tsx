@@ -19,7 +19,7 @@ import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 import {
   buscarRutasCercanas,
   buscarRutasPorParadas,
-  listarBarrios,
+  listarBarriosConCache,
   type BarrioCatalogo,
   type RutaEncontrada,
 } from '@/services/catalogos';
@@ -50,10 +50,10 @@ export default function BuscarViajesScreen() {
     let activo = true;
     const cargar = async () => {
       try {
-        const lista = await listarBarrios();
+        const lista = await listarBarriosConCache();
         if (activo) setBarrios(lista);
       } catch (error) {
-        console.error('No se pudo cargar el catálogo de barrios:', error);
+        console.warn('[barrios] sin conexión y sin catálogo guardado', error);
       }
     };
     void cargar();
