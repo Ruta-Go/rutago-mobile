@@ -128,7 +128,7 @@ export default function GestionDetalleScreen() {
         setValores(iniciales);
       }
     } catch (error) {
-      console.error('Error al preparar formulario:', mensajeDeError(error, 'No se pudo cargar el formulario.'));
+      console.warn('Error al preparar formulario:', mensajeDeError(error, 'No se pudo cargar el formulario.'));
       mostrar(mensajeDeError(error, 'No se pudo cargar el formulario.'), { tipo: 'error' });
     } finally {
       setCargando(false);

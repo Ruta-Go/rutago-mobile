@@ -53,7 +53,7 @@ export default function ListaGestion({ recursoFijo }: { recursoFijo?: string }) 
       setItems(respuesta.items);
       setTotal(respuesta.total);
     } catch (error) {
-      console.error(`Error al listar ${recurso}:`, mensajeDeError(error));
+      console.warn(`Error al listar ${recurso}:`, mensajeDeError(error));
       mostrar(mensajeDeError(error), { tipo: 'error' });
     } finally {
       setCargando(false);

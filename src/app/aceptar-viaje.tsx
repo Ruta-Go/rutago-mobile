@@ -51,7 +51,7 @@ export default function AceptarViajeScreen() {
       if (datosViaje?.vehiculo?.id) setVehiculoId(datosViaje.vehiculo.id);
     } catch (error) {
       const texto = mensajeDeError(error, 'No se pudo cargar el viaje.');
-      console.error('Error al preparar aceptación:', texto);
+      console.warn('Error al preparar aceptación:', texto);
       mostrar(texto, { tipo: 'error' });
     } finally {
       setCargando(false);

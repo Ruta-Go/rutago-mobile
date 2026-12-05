@@ -58,7 +58,7 @@ export default function CrearNotificacionScreen() {
       setViajes(listaViajes);
     } catch (error) {
       const texto = mensajeDeError(error, 'No se pudieron cargar los destinatarios.');
-      console.error('Error al cargar destinatarios:', texto);
+      console.warn('Error al cargar destinatarios:', texto);
       mostrar(texto, { tipo: 'error' });
     } finally {
       setCargando(false);
