@@ -6,6 +6,7 @@ jest.mock('@/components/ui', () => {
   const mostrar = jest.fn();
 
   return {
+    Marca: () => null,
     Card: ({ children }: { children: any }) =>
       React.createElement(View, null, children),
     Button: ({

@@ -11,7 +11,7 @@ import {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
-import { Button, Card, Input, useToast } from '@/components/ui';
+import { Button, Card, Input, Marca, useToast } from '@/components/ui';
 import { Colores, Espacios, Tipografia } from '@/constants/tema';
 import { registrarUsuario } from '@/services/authService';
 import { esCorreoValido, validarPassword } from '@/utils/validacion';
@@ -78,7 +78,7 @@ export default function RegistroScreen() {
         </Pressable>
 
         <Card style={styles.tarjeta}>
-          <Text style={styles.marca}>RUTA GO</Text>
+          <Marca style={styles.marca} />
           <Text style={styles.titulo}>Crea tu cuenta</Text>
           <Text style={styles.subtitulo}>
             El registro público crea una cuenta de Pasajero. Los otros roles los
@@ -183,13 +183,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   tarjeta: { padding: Espacios.xxxl },
-  marca: {
-    color: Colores.primario,
-    fontSize: 22,
-    fontWeight: '900',
-    letterSpacing: 4,
-    marginBottom: Espacios.md,
-  },
+  marca: { marginBottom: Espacios.md },
   titulo: {
     color: Colores.texto,
     fontSize: 25,

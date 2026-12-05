@@ -9,6 +9,7 @@ import {
 import { router } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
+import { Marca } from '@/components/ui';
 import type { NombreIcono } from '@/constants/navegacion';
 import { esRolValido, nombreRol } from '@/constants/roles';
 import { Colores } from '@/constants/tema';
@@ -90,7 +91,7 @@ export default function InicioConductor() {
           },
         ]}>
         <View style={styles.encabezado}>
-          <Text style={styles.marca}>RUTA GO</Text>
+          <Marca />
           <Text style={styles.acento}>━━━━━━━━</Text>
           <Text style={[styles.bienvenida, { fontSize: diseno.tamanoTitulo }]}>
             ¡Hola{usuario?.nombres ? `, ${usuario.nombres}` : ''}!
@@ -168,12 +169,6 @@ const styles = StyleSheet.create({
   encabezado: {
     alignItems: 'center',
     marginBottom: 38,
-  },
-  marca: {
-    color: '#087A35',
-    fontSize: 25,
-    fontWeight: '900',
-    letterSpacing: 5,
   },
   acento: {
     color: '#FFD900',

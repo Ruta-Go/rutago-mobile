@@ -11,7 +11,7 @@ import {
   View,
 } from "react-native";
 
-import { ConfirmModal, SkeletonLista, useToast } from "@/components/ui";
+import { ConfirmModal, Marca, SkeletonLista, useToast } from "@/components/ui";
 import { Colores } from "@/constants/tema";
 import { volverSeguro } from "@/utils/navegacion";
 
@@ -102,7 +102,7 @@ export default function ViajesDisponiblesScreen() {
           <Text style={styles.volverTexto}>Volver</Text>
         </Pressable>
 
-        <Text style={styles.marca}>RUTA GO</Text>
+        <Marca />
         <Text style={styles.titulo}>Viajes disponibles</Text>
         <Text style={styles.descripcion}>
           Viajes reales en estado «Buscando conductor» a los que todavía no te
@@ -221,12 +221,6 @@ const styles = StyleSheet.create({
   contenido: { padding: 24, paddingTop: 65, paddingBottom: 40 },
   volver: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", marginBottom: 22 },
   volverTexto: { color: "#087A35", fontSize: 15, fontWeight: "700" },
-  marca: {
-    color: "#087A35",
-    fontSize: 22,
-    fontWeight: "900",
-    letterSpacing: 4,
-  },
   titulo: { color: "#202936", fontSize: 27, fontWeight: "800", marginTop: 16 },
   descripcion: { color: "#687385", fontSize: 14, marginTop: 8, lineHeight: 20 },
   botonPrimario: {
