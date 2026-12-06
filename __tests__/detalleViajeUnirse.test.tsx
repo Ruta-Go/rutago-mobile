@@ -56,7 +56,8 @@ function conConsultas(pantalla: ReactElement) {
 function viajeBase(cambios: Partial<Viaje> = {}): Viaje {
   return {
     id: 7,
-    estado: { id: 1, nombre: 'Buscando conductor' },
+    estado: { id: 2, nombre: 'Aceptado' },
+    conductor: { id: 4, nombres: 'Carlos', apellidos: 'Molina' },
     vehiculo: { id: 3, placa: 'ABC123', capacidadPasajeros: 4 },
     pasajeros: [{ id: 99, usuarioId: 99, nombres: 'Otra persona' }],
     ...cambios,
@@ -142,6 +143,27 @@ describe('detalle de viaje: unirse', () => {
 
     expect(await screen.findByText('Este viaje ya no tiene cupos disponibles.')).toBeTruthy();
     expect(screen.queryByTestId('boton-unirse')).toBeNull();
+  });
+
+  it('no ofrece unirse a solicitudes que buscan conductor', async () => {
+    responderViaje(viajeBase({ estado: { id: 1, nombre: 'Buscando conductor' }, conductor: undefined }));
+
+    await render(conConsultas(<DetalleViajeScreen />));
+    await screen.findByText('ABC123');
+
+    expect(screen.queryByTestId('boton-unirse')).toBeNull();
+  });
+
+  it('ofrece salir del viaje al pasajero inscrito y no cancelarlo', async () => {
+    responderViaje(
+      viajeBase({ pasajeros: [{ id: 50, usuarioId: 50, nombres: 'Yo' }] }),
+    );
+
+    await render(conConsultas(<DetalleViajeScreen />));
+    await screen.findByText('ABC123');
+
+    expect(screen.getByTestId('boton-salir')).toBeTruthy();
+    expect(screen.queryByText('Cancelar viaje')).toBeNull();
   });
 
   it('no ofrece unirse en viajes en curso', async () => {

@@ -24,6 +24,8 @@ import type { AccionViaje } from '@/services/viajes';
 import type { Viaje } from '@/types/rutago';
 import {
   ESTADO_VIAJE,
+  puedeSalir,
+  salirCancelaSolicitud,
   fechaLegible,
   idEstado,
   nombreEstado,
@@ -52,7 +54,7 @@ const TEXTOS_CONFIRMAR: Record<AccionConfirmable, TextosConfirmar> = {
   iniciar: { textoCerrar: 'Volver', textoConfirmar: 'Iniciar', destructiva: false },
   finalizar: { textoCerrar: 'Volver', textoConfirmar: 'Finalizar', destructiva: false },
   cancelar: { textoCerrar: 'Conservar', textoConfirmar: 'Cancelar viaje', destructiva: true },
-  bajarse: { textoCerrar: 'Volver', textoConfirmar: 'Bajarme', destructiva: false },
+  bajarse: { textoCerrar: 'Volver', textoConfirmar: 'Salir del viaje', destructiva: true },
 };
 
 type UbicacionEnVivo = {
@@ -178,8 +180,10 @@ export default function ListaMisViajes({
     setConfirmacion({
       viaje,
       accion: 'bajarse',
-      titulo: 'Bajarme del viaje',
-      pregunta: `¿Quieres salir del viaje #${viaje.id}?`,
+      titulo: 'Salir del viaje',
+      pregunta: salirCancelaSolicitud(viaje)
+        ? `Eres el único pasajero del viaje #${viaje.id}: al salir se cancelará la solicitud.`
+        : `¿Quieres salir del viaje #${viaje.id}? Los demás pasajeros seguirán en él.`,
       ...TEXTOS_CONFIRMAR.bajarse,
     });
   };
@@ -417,8 +421,7 @@ export default function ListaMisViajes({
                     </Pressable>
                   )}
 
-                  {(rolId === ROLES.PASAJERO ||
-                    rolId === ROLES.CONDUCTOR) &&
+                  {rolId === ROLES.CONDUCTOR &&
                     id != null &&
                     id <= ESTADO_VIAJE.EN_CURSO && (
                       <Pressable
@@ -440,8 +443,7 @@ export default function ListaMisViajes({
                       </Pressable>
                     )}
 
-                  {rolId === ROLES.PASAJERO &&
-                    (id === ESTADO_VIAJE.BUSCANDO || id === ESTADO_VIAJE.ACEPTADO) && (
+                  {rolId === ROLES.PASAJERO && puedeSalir(viaje) && (
                       <Pressable
                         testID={`bajarse-${viaje.id}`}
                         style={styles.botonSecundario}
@@ -450,7 +452,7 @@ export default function ListaMisViajes({
                         {accionEnCurso === `${viaje.id}-bajarse` ? (
                           <ActivityIndicator size="small" color={Colores.primario} />
                         ) : (
-                          <Text style={styles.textoBotonSecundario}>Bajarme</Text>
+                          <Text style={styles.textoBotonSecundario}>Salir del viaje</Text>
                         )}
                       </Pressable>
                     )}
