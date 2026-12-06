@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Marca } from '@/components/ui';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 import type { RolSeleccion } from '@/constants/roles';
 
@@ -57,19 +58,7 @@ export default function PantallaBienvenida() {
           <Text style={styles.bannerTexto}>RutaGo · Elige tu rol</Text>
         </View>
 
-        <View style={styles.identidad}>
-          <View style={styles.logo}>
-            <MaterialCommunityIcons
-              name="bus-side"
-              size={26}
-              color={Colores.blanco}
-            />
-          </View>
-          <View>
-            <Text style={styles.marca}>RutaGo</Text>
-            <Text style={styles.marcaSecundaria}>Transporte</Text>
-          </View>
-        </View>
+        <Marca tamano="grande" subtitulo="Transporte" style={styles.identidad} />
 
         <View style={styles.fotoContenedor}>
           <Image
@@ -217,30 +206,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   identidad: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Espacios.md,
     marginBottom: Espacios.xl,
-  },
-  logo: {
-    width: 46,
-    height: 46,
-    borderRadius: Radios.grande,
-    backgroundColor: Colores.primario,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  marca: {
-    color: Colores.primario,
-    fontSize: 24,
-    fontWeight: '900',
-    lineHeight: 26,
-  },
-  marcaSecundaria: {
-    color: Colores.secundarioPresionado,
-    fontSize: 13,
-    fontWeight: '800',
-    letterSpacing: 1,
   },
   fotoContenedor: {
     height: 210,

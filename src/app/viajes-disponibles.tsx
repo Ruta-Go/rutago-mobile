@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { router, Stack } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -10,7 +11,8 @@ import {
   View,
 } from "react-native";
 
-import { ConfirmModal, SkeletonLista, useToast } from "@/components/ui";
+import { ConfirmModal, Marca, SkeletonLista, useToast } from "@/components/ui";
+import { Colores } from "@/constants/tema";
 import { volverSeguro } from "@/utils/navegacion";
 
 import { useUnirseViaje } from "@/hooks/useUnirseViaje";
@@ -96,10 +98,11 @@ export default function ViajesDisponiblesScreen() {
         }
       >
         <Pressable style={styles.volver} onPress={() => volverSeguro()}>
-          <Text style={styles.volverTexto}>← Volver</Text>
+          <MaterialCommunityIcons name="arrow-left" size={18} color={Colores.primario} />
+          <Text style={styles.volverTexto}>Volver</Text>
         </Pressable>
 
-        <Text style={styles.marca}>RUTA GO</Text>
+        <Marca />
         <Text style={styles.titulo}>Viajes disponibles</Text>
         <Text style={styles.descripcion}>
           Viajes reales en estado «Buscando conductor» a los que todavía no te
@@ -155,7 +158,7 @@ export default function ViajesDisponiblesScreen() {
 
         {!cargando && visibles.length === 0 && (
           <View style={styles.vacio}>
-            <Text style={styles.icono}>🚐</Text>
+            <MaterialCommunityIcons name="bus" size={38} color={Colores.primario} />
             <Text style={styles.vacioTitulo}>No hay viajes disponibles</Text>
             <Text style={styles.vacioTexto}>
               Cuando haya solicitudes abiertas, aparecerán aquí.
@@ -216,14 +219,8 @@ export default function ViajesDisponiblesScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FFFFFF" },
   contenido: { padding: 24, paddingTop: 65, paddingBottom: 40 },
-  volver: { marginBottom: 22 },
+  volver: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", marginBottom: 22 },
   volverTexto: { color: "#087A35", fontSize: 15, fontWeight: "700" },
-  marca: {
-    color: "#087A35",
-    fontSize: 22,
-    fontWeight: "900",
-    letterSpacing: 4,
-  },
   titulo: { color: "#202936", fontSize: 27, fontWeight: "800", marginTop: 16 },
   descripcion: { color: "#687385", fontSize: 14, marginTop: 8, lineHeight: 20 },
   botonPrimario: {
@@ -241,7 +238,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#E6F4EC",
     borderRadius: 15,
   },
-  icono: { fontSize: 38 },
   vacioTitulo: {
     color: "#087A35",
     fontWeight: "800",

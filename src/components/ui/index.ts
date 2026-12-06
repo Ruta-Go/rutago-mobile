@@ -13,6 +13,9 @@ export type { CardProps, VarianteCard } from '@/components/ui/Card';
 export { Input } from '@/components/ui/Input';
 export type { InputProps } from '@/components/ui/Input';
 
+export { Marca } from '@/components/ui/Marca';
+export type { MarcaProps, TamanoMarca } from '@/components/ui/Marca';
+
 export { ConfirmModal } from '@/components/ui/ConfirmModal';
 export type { ConfirmModalProps } from '@/components/ui/ConfirmModal';
 

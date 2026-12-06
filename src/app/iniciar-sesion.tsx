@@ -10,9 +10,9 @@ import {
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
-import { Button, Card, Input, useToast } from '@/components/ui';
+import { Button, Card, Input, Marca, useToast } from '@/components/ui';
 import { nombreRol, rolDesdeSeleccion } from '@/constants/roles';
-import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
+import { Colores, Espacios, Tipografia } from '@/constants/tema';
 import { useAuth } from '@/hooks/useAuth';
 import { mensajeDeInicioSesion } from '@/utils/mensajes';
 import { esCorreoValido } from '@/utils/validacion';
@@ -80,11 +80,7 @@ export default function HomeScreen() {
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
-          <View style={styles.logo}>
-            <Text style={styles.logoTexto}>R</Text>
-          </View>
-
-          <Text style={styles.marca}>RUTA GO</Text>
+          <Marca vertical />
           <Text style={styles.lema}>Tu camino, más fácil</Text>
         </View>
 
@@ -168,26 +164,6 @@ const styles = StyleSheet.create({
   header: {
     alignItems: 'center',
     marginBottom: Espacios.xxxl,
-  },
-  logo: {
-    width: 76,
-    height: 76,
-    borderRadius: Radios.extra,
-    backgroundColor: Colores.primario,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: Espacios.md,
-  },
-  logoTexto: {
-    color: Colores.blanco,
-    fontSize: 42,
-    fontWeight: '900',
-  },
-  marca: {
-    color: Colores.primario,
-    fontSize: 27,
-    fontWeight: '900',
-    letterSpacing: 3,
   },
   lema: {
     color: Colores.textoSecundario,

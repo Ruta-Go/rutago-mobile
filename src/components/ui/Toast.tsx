@@ -17,7 +17,9 @@ import {
   Text,
   View,
 } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 
+import type { NombreIcono } from '@/constants/navegacion';
 import { Colores, Espacios, Radios, Sombras, Tipografia } from '@/constants/tema';
 import { conContactoSiError } from '@/utils/mensajes';
 
@@ -42,12 +44,12 @@ type ToastActivo = {
 
 const ESTILOS_TIPO: Record<
   TipoToast,
-  { fondo: string; texto: string; icono: string }
+  { fondo: string; texto: string; icono: NombreIcono }
 > = {
-  exito: { fondo: Colores.primario, texto: Colores.blanco, icono: '✓' },
-  error: { fondo: Colores.error, texto: Colores.blanco, icono: '!' },
-  advertencia: { fondo: Colores.advertencia, texto: Colores.negro, icono: '!' },
-  info: { fondo: Colores.info, texto: Colores.blanco, icono: 'i' },
+  exito: { fondo: Colores.primario, texto: Colores.blanco, icono: 'check' },
+  error: { fondo: Colores.error, texto: Colores.blanco, icono: 'exclamation-thick' },
+  advertencia: { fondo: Colores.advertencia, texto: Colores.negro, icono: 'exclamation-thick' },
+  info: { fondo: Colores.info, texto: Colores.blanco, icono: 'information-variant' },
 };
 
 const SEPARACION_SUPERIOR = Platform.select({
@@ -149,9 +151,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               onPress={ocultar}
               style={[styles.toast, { backgroundColor: colores.fondo }]}>
               <View style={styles.icono}>
-                <Text style={[styles.iconoTexto, { color: colores.texto }]}>
-                  {colores.icono}
-                </Text>
+                <MaterialCommunityIcons name={colores.icono} size={16} color={colores.texto} />
               </View>
               <Text style={[styles.mensaje, { color: colores.texto }]}>
                 {toast.mensaje}
@@ -202,10 +202,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(255, 255, 255, 0.22)',
-  },
-  iconoTexto: {
-    fontSize: Tipografia.etiqueta,
-    fontWeight: '800',
   },
   mensaje: {
     flex: 1,

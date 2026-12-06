@@ -28,6 +28,7 @@ export type Ruta = {
   tiempoEstimadoMinutos?: number | null;
   costo?: number | null;
   horarios?: string[] | Horario[] | null;
+  rutaGeometria?: string | null;
 };
 
 export type Viaje = {

@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
@@ -11,12 +13,20 @@ export type PuntoMapa = {
   tipo?: 'conductor' | 'pasajero' | 'vehiculo' | 'ruta';
 };
 
-type Propiedades = {
-  puntos?: PuntoMapa[];
-  trazo?: PuntoMapa[];
+export type TrazoMapa = {
+  puntos: PuntoMapa[];
   /** Nombres para los pines de inicio y fin del trazo. */
   inicio?: string;
   fin?: string;
+};
+
+type Propiedades = {
+  puntos?: PuntoMapa[];
+  trazo?: PuntoMapa[];
+  inicio?: string;
+  fin?: string;
+  /** Varias rutas a la vez; se dibujan junto con `trazo` si también viene. */
+  trazos?: TrazoMapa[];
   altura?: number;
 };
 
@@ -50,18 +60,10 @@ function textoSeguro(texto: string): string {
   return texto.slice(0, 80).replace(/[&<>"']/g, (caracter) => ENTIDADES_HTML[caracter]);
 }
 
-function construirHtml(
-  puntos: PuntoMapa[],
-  trazo: PuntoMapa[],
-  inicio?: string,
-  fin?: string,
-): string {
+function construirHtml(puntos: PuntoMapa[], trazos: TrazoMapa[]): string {
   const datos = JSON.stringify({
     bus: { fondo: Colores.carbon, icono: Colores.secundario },
-    extremos: {
-      inicio: { etiqueta: textoSeguro(`Inicio: ${inicio ?? 'Origen'}`), color: Colores.primario },
-      fin: { etiqueta: textoSeguro(`Fin: ${fin ?? 'Destino'}`), color: Colores.error },
-    },
+    colores: { inicio: Colores.primario, fin: Colores.error },
     puntos: puntos.map((punto) => ({
       lat: punto.latitud,
       lng: punto.longitud,
@@ -69,7 +71,11 @@ function construirHtml(
       color: COLORES_MARCADOR[punto.tipo ?? 'vehiculo'],
       bus: (punto.tipo ?? 'vehiculo') === 'vehiculo',
     })),
-    trazo: puntosValidos(trazo).map((punto) => [punto.latitud, punto.longitud]),
+    trazos: trazos.map((trazo) => ({
+      coordenadas: trazo.puntos.map((punto) => [punto.latitud, punto.longitud]),
+      inicio: textoSeguro(`Inicio: ${trazo.inicio ?? 'Origen'}`),
+      fin: textoSeguro(`Fin: ${trazo.fin ?? 'Destino'}`),
+    })),
   }).replace(/</g, '\\u003c');
 
   return `<!DOCTYPE html>
@@ -96,21 +102,22 @@ function construirHtml(
         attribution: '&copy; OpenStreetMap contributors'
       }).addTo(mapa);
 
-      function agregarPin(posicion, extremo) {
+      function agregarPin(posicion, color, etiqueta) {
         const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="38" viewBox="0 0 20 32">'
           + '<path d="M10 0C4.5 0 0 4.5 0 10c0 7.5 10 22 10 22s10-14.5 10-22C20 4.5 15.5 0 10 0Z" fill="'
-          + extremo.color + '" stroke="#fff" stroke-width="1.2"/><circle cx="10" cy="10" r="4" fill="#fff"/></svg>';
+          + color + '" stroke="#fff" stroke-width="1.2"/><circle cx="10" cy="10" r="4" fill="#fff"/></svg>';
         const icono = L.divIcon({ className: '', html: svg, iconSize: [24, 38], iconAnchor: [12, 38], popupAnchor: [0, -34] });
-        L.marker(posicion, { icon: icono }).addTo(mapa).bindPopup(extremo.etiqueta);
+        L.marker(posicion, { icon: icono }).addTo(mapa).bindPopup(etiqueta);
       }
 
       const limites = [];
-      if (datos.trazo.length > 1) {
-        L.polyline(datos.trazo, { color: '#F5B700', weight: 5, opacity: 0.9 }).addTo(mapa);
-        datos.trazo.forEach(function (p) { limites.push(p); });
-        agregarPin(datos.trazo[0], datos.extremos.inicio);
-        agregarPin(datos.trazo[datos.trazo.length - 1], datos.extremos.fin);
-      }
+      datos.trazos.forEach(function (trazo) {
+        const coordenadas = trazo.coordenadas;
+        L.polyline(coordenadas, { color: '#F5B700', weight: 5, opacity: 0.9 }).addTo(mapa);
+        coordenadas.forEach(function (p) { limites.push(p); });
+        agregarPin(coordenadas[0], datos.colores.inicio, trazo.inicio);
+        agregarPin(coordenadas[coordenadas.length - 1], datos.colores.fin, trazo.fin);
+      });
 
       // Trazado del ícono "bus" de Material Design Icons.
       const TRAZO_BUS = 'M18,11H6V6H18M16.5,17A1.5,1.5 0 0,1 15,15.5A1.5,1.5 0 0,1 16.5,14A1.5,1.5 0 0,1 18,15.5A1.5,1.5 0 0,1 16.5,17M7.5,17A1.5,1.5 0 0,1 6,15.5A1.5,1.5 0 0,1 7.5,14A1.5,1.5 0 0,1 9,15.5A1.5,1.5 0 0,1 7.5,17M4,16C4,16.88 4.39,17.67 5,18.22V20A1,1 0 0,0 6,21H7A1,1 0 0,0 8,20V19H16V20A1,1 0 0,0 17,21H18A1,1 0 0,0 19,20V18.22C19.61,17.67 20,16.88 20,16V6C20,2.5 16.42,2 12,2C7.58,2 4,2.5 4,6V16Z';
@@ -159,17 +166,19 @@ function construirHtml(
 }
 
 /** Mapa embebido con OpenStreetMap; no abre navegador externo ni requiere API key. */
-export function MapaIntegrado({ puntos, trazo, inicio, fin, altura = 260 }: Propiedades) {
+export function MapaIntegrado({ puntos, trazo, inicio, fin, trazos, altura = 260 }: Propiedades) {
   const ubicaciones = useMemo(() => puntosValidos(puntos), [puntos]);
-  const recorrido = useMemo(() => puntosValidos(trazo), [trazo]);
-  const html = useMemo(
-    () => construirHtml(ubicaciones, recorrido, inicio, fin),
-    [ubicaciones, recorrido, inicio, fin],
+  const recorridos = useMemo(
+    () =>
+      [...(trazo ? [{ puntos: trazo, inicio, fin }] : []), ...(trazos ?? [])]
+        .map((recorrido) => ({ ...recorrido, puntos: puntosValidos(recorrido.puntos) }))
+        .filter((recorrido) => recorrido.puntos.length > 1),
+    [trazo, inicio, fin, trazos],
   );
-  const [cargando, setCargando] = useState(true);
-  const [fallo, setFallo] = useState(false);
+  const html = useMemo(() => construirHtml(ubicaciones, recorridos), [ubicaciones, recorridos]);
+  const [completo, setCompleto] = useState(false);
 
-  if (ubicaciones.length === 0 && recorrido.length === 0) {
+  if (ubicaciones.length === 0 && recorridos.length === 0) {
     return (
       <View style={[styles.contenedor, { height: altura }, styles.vacio]}>
         <Text style={styles.vacioTitulo}>Ubicación no disponible todavía</Text>
@@ -182,6 +191,43 @@ export function MapaIntegrado({ puntos, trazo, inicio, fin, altura = 260 }: Prop
 
   return (
     <View style={[styles.contenedor, { height: altura }]}>
+      <VistaMapa html={html} />
+      <Pressable
+        style={styles.botonFlotante}
+        onPress={() => setCompleto(true)}
+        accessibilityRole="button"
+        accessibilityLabel="Ver mapa en pantalla completa"
+        hitSlop={8}>
+        <MaterialCommunityIcons name="fullscreen" size={22} color={Colores.texto} />
+      </Pressable>
+
+      <Modal
+        visible={completo}
+        animationType="slide"
+        onRequestClose={() => setCompleto(false)}
+        statusBarTranslucent>
+        <SafeAreaView style={styles.pantallaCompleta}>
+          {completo ? <VistaMapa html={html} /> : null}
+          <Pressable
+            style={[styles.botonFlotante, styles.botonCerrar]}
+            onPress={() => setCompleto(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Cerrar mapa"
+            hitSlop={8}>
+            <MaterialCommunityIcons name="close" size={24} color={Colores.texto} />
+          </Pressable>
+        </SafeAreaView>
+      </Modal>
+    </View>
+  );
+}
+
+function VistaMapa({ html }: { html: string }) {
+  const [cargando, setCargando] = useState(true);
+  const [fallo, setFallo] = useState(false);
+
+  return (
+    <>
       <WebView
         source={{ html }}
         style={styles.webview}
@@ -207,7 +253,7 @@ export function MapaIntegrado({ puntos, trazo, inicio, fin, altura = 260 }: Prop
           </Text>
         </View>
       ) : null}
-    </View>
+    </>
   );
 }
 
@@ -220,6 +266,21 @@ const styles = StyleSheet.create({
     borderColor: Colores.borde,
   },
   webview: { flex: 1, backgroundColor: Colores.fondoAlterno },
+  botonFlotante: {
+    position: 'absolute',
+    top: Espacios.sm,
+    right: Espacios.sm,
+    width: 38,
+    height: 38,
+    borderRadius: Radios.medio,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colores.blanco,
+    borderWidth: 1,
+    borderColor: Colores.borde,
+  },
+  pantallaCompleta: { flex: 1, backgroundColor: Colores.fondoAlterno },
+  botonCerrar: { top: Espacios.xl, right: Espacios.md, width: 44, height: 44 },
   superpuesto: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',

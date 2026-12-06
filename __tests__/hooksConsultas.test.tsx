@@ -16,6 +16,23 @@ jest.mock('@/services/viajes', () => ({
   obtenerViajeConCache: jest.fn(),
 }));
 
+jest.mock('@/services/vehiculos', () => ({
+  obtenerUbicacionVehiculo: jest.fn(),
+}));
+
+jest.mock('@/hooks/useRealtime', () => ({
+  useRealtime: jest.fn(),
+}));
+
+jest.mock('@/components/mapa/MapaIntegrado', () => ({
+  MapaIntegrado: () => null,
+}));
+
+jest.mock('@/components/ui', () => ({
+  ...jest.requireActual('@/components/ui'),
+  useToast: () => ({ mostrar: jest.fn(), ocultar: jest.fn() }),
+}));
+
 jest.mock('@/services/gpsFondo', () => ({
   detenerGpsFondo: jest.fn(async () => undefined),
 }));
@@ -37,7 +54,9 @@ jest.mock('@/services/perfil', () => ({
 
 import type { ReactNode } from 'react';
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react-native';
+
+import ListaMisViajes from '@/components/viajes/ListaMisViajes';
 
 import { useAccionesViaje } from '@/hooks/useAccionesViaje';
 import { useNotificaciones } from '@/hooks/useNotificaciones';
@@ -57,6 +76,7 @@ import {
 import { detenerGpsFondo } from '@/services/gpsFondo';
 import * as notificaciones from '@/services/notificaciones';
 import * as perfil from '@/services/perfil';
+import { obtenerUbicacionVehiculo } from '@/services/vehiculos';
 import * as viajes from '@/services/viajes';
 
 const sesion = (moduloSesion as unknown as { __sesion: { usuario: { id: number; rolId: number } } })
@@ -239,5 +259,29 @@ describe('caché guardada en el celular', () => {
     expect(clienteConsultas.getQueryData(CLAVES.perfil(1))).toBeUndefined();
     expect(almacen.has('rutago_consultas')).toBe(false);
     expect(almacen.has('rutago_cache_mis-viajes-1')).toBe(false);
+  });
+});
+
+describe('Mis viajes', () => {
+  it('al deslizar para recargar vuelve a pedir la ubicación del bus', async () => {
+    mock(viajes.listarMisViajesConCache).mockResolvedValue({
+      datos: [{ id: 1, estado: { id: 2 }, vehiculo: { id: 3, placa: 'OKN-789' } }],
+      offline: false,
+    });
+    mock(obtenerUbicacionVehiculo).mockResolvedValue({ id: 3, latitud: 3.88, longitud: -77.03 });
+
+    await render(
+      <Proveedor>
+        <ListaMisViajes />
+      </Proveedor>,
+    );
+    await waitFor(() => expect(obtenerUbicacionVehiculo).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      screen.getByTestId('lista-mis-viajes').props.refreshControl.props.onRefresh();
+    });
+
+    await waitFor(() => expect(obtenerUbicacionVehiculo).toHaveBeenCalledTimes(2));
+    expect(obtenerUbicacionVehiculo).toHaveBeenLastCalledWith(3);
   });
 });

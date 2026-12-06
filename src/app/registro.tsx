@@ -8,9 +8,10 @@ import {
   Text,
   View,
 } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
-import { Button, Card, Input, useToast } from '@/components/ui';
+import { Button, Card, Input, Marca, useToast } from '@/components/ui';
 import { Colores, Espacios, Tipografia } from '@/constants/tema';
 import { registrarUsuario } from '@/services/authService';
 import { esCorreoValido, validarPassword } from '@/utils/validacion';
@@ -72,11 +73,12 @@ export default function RegistroScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <Pressable style={styles.volver} onPress={() => router.replace('/')}>
-          <Text style={styles.volverTexto}>← Volver al inicio</Text>
+          <MaterialCommunityIcons name="arrow-left" size={18} color={Colores.primario} />
+          <Text style={styles.volverTexto}>Volver al inicio</Text>
         </Pressable>
 
         <Card style={styles.tarjeta}>
-          <Text style={styles.marca}>RUTA GO</Text>
+          <Marca style={styles.marca} />
           <Text style={styles.titulo}>Crea tu cuenta</Text>
           <Text style={styles.subtitulo}>
             El registro público crea una cuenta de Pasajero. Los otros roles los
@@ -174,20 +176,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: Espacios.xxl,
     paddingVertical: Espacios.enorme,
   },
-  volver: { alignSelf: 'flex-start', marginBottom: Espacios.lg },
+  volver: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginBottom: Espacios.lg },
   volverTexto: {
     color: Colores.primario,
     fontSize: Tipografia.etiqueta,
     fontWeight: '700',
   },
   tarjeta: { padding: Espacios.xxxl },
-  marca: {
-    color: Colores.primario,
-    fontSize: 22,
-    fontWeight: '900',
-    letterSpacing: 4,
-    marginBottom: Espacios.md,
-  },
+  marca: { marginBottom: Espacios.md },
   titulo: {
     color: Colores.texto,
     fontSize: 25,
