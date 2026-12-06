@@ -12,13 +12,13 @@ import {
 import * as Location from 'expo-location';
 import { useFocusEffect } from 'expo-router';
 
-import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
+import { MapaIntegrado, type PuntoMapa, type TrazoMapa } from '@/components/mapa/MapaIntegrado';
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 import { useRealtime, type EventoTiempoReal } from '@/hooks/useRealtime';
 import { useMisViajes } from '@/hooks/useViajes';
 import { textoDeError } from '@/utils/mensajes';
-import { ESTADO_VIAJE, idEstado, tituloRuta } from '@/utils/viajes';
+import { ESTADO_VIAJE, idEstado, tituloRuta, trazoDeRuta } from '@/utils/viajes';
 
 type Coordenada = { latitud: number; longitud: number };
 
@@ -130,6 +130,16 @@ export default function MapaPasajero() {
     return lista;
   }, [miUbicacion, vehiculos, viajes]);
 
+  const trazos = useMemo<TrazoMapa[]>(
+    () =>
+      viajes.map((viaje) => ({
+        puntos: trazoDeRuta(viaje.ruta?.rutaGeometria),
+        inicio: viaje.ruta?.origen?.nombre,
+        fin: viaje.ruta?.destino?.nombre,
+      })),
+    [viajes],
+  );
+
   const mensajeUbicacion = MENSAJES_UBICACION[estadoUbicacion];
 
   return (
@@ -164,7 +174,7 @@ export default function MapaPasajero() {
           )}
 
           <View style={styles.mapa}>
-            <MapaIntegrado puntos={puntos} altura={360} />
+            <MapaIntegrado puntos={puntos} trazos={trazos} altura={360} />
           </View>
 
           {error && <Text style={styles.error}>{error}</Text>}

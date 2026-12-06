@@ -212,12 +212,13 @@ export default function ListaMisViajes({
   return (
     <>
       <ScrollView
+        testID="lista-mis-viajes"
         style={styles.container}
         contentContainerStyle={styles.contenido}
         refreshControl={
           <RefreshControl
             refreshing={refrescando}
-            onRefresh={() => void refrescar()}
+            onRefresh={() => void Promise.all([refrescar(), cargarUbicaciones(viajes)])}
             colors={['#087A35']}
           />
         }>

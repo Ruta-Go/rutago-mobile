@@ -12,7 +12,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
 
-import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
+import { MapaIntegrado, type PuntoMapa, type TrazoMapa } from '@/components/mapa/MapaIntegrado';
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
 import { ConfirmModal, SkeletonLista, useToast } from '@/components/ui';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
@@ -25,6 +25,7 @@ import {
   type RutaEncontrada,
 } from '@/services/catalogos';
 import { mensajeDeError } from '@/utils/mensajes';
+import { trazoDeRuta } from '@/utils/viajes';
 
 type Ruta = RutaEncontrada;
 
@@ -140,6 +141,11 @@ export default function BuscarViajesScreen() {
         },
       ]
     : [];
+  const trazosResultados: TrazoMapa[] = resultados.map((ruta) => ({
+    puntos: trazoDeRuta(ruta.rutaGeometria),
+    inicio: ruta.origen?.nombre,
+    fin: ruta.destino?.nombre,
+  }));
 
   return (
     <>
@@ -269,7 +275,7 @@ export default function BuscarViajesScreen() {
                 Cálculo del backend: {motorGeo === 'postgis' ? 'PostGIS' : 'JavaScript'}
               </Text>
             ) : null}
-            <MapaIntegrado puntos={puntosMapa} altura={200} />
+            <MapaIntegrado puntos={puntosMapa} trazos={trazosResultados} altura={200} />
           </View>
         ) : null}
 

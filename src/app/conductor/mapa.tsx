@@ -31,7 +31,7 @@ import {
   iniciarGpsFondo,
 } from '@/services/gpsFondo';
 import type { Viaje } from '@/types/rutago';
-import { idEstado, nombreEstado, tituloRuta } from '@/utils/viajes';
+import { idEstado, nombreEstado, tituloRuta, trazoDeRuta } from '@/utils/viajes';
 import { mensajeDeError } from '@/utils/mensajes';
 
 type UltimoReporte = {
@@ -356,6 +356,9 @@ export default function ReportarUbicacionScreen() {
         },
       ]
     : [];
+  const trazo = trazoDeRuta(viaje?.ruta?.rutaGeometria);
+  const inicioRuta = viaje?.ruta?.origen?.nombre;
+  const finRuta = viaje?.ruta?.destino?.nombre;
 
   return (
     <>
@@ -448,7 +451,20 @@ export default function ReportarUbicacionScreen() {
                       Velocidad: {ultimoReporte.velocidadKmh ?? '—'} km/h
                     </Text>
                     <Text style={styles.dato}>Hora: {ultimoReporte.fecha}</Text>
-                    <MapaIntegrado puntos={puntosMapa} altura={220} />
+                    <MapaIntegrado
+                      puntos={puntosMapa}
+                      trazo={trazo}
+                      inicio={inicioRuta}
+                      fin={finRuta}
+                      altura={220}
+                    />
+                  </View>
+                )}
+
+                {!ultimoReporte && trazo.length > 0 && (
+                  <View style={styles.tarjetaReporte}>
+                    <Text style={styles.resumenTitulo}>Recorrido de la ruta</Text>
+                    <MapaIntegrado trazo={trazo} inicio={inicioRuta} fin={finRuta} altura={220} />
                   </View>
                 )}
               </>
