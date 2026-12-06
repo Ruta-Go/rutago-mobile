@@ -20,10 +20,9 @@ import { useDisponiblesPasajero } from "@/hooks/useViajes";
 import { useUnionesStore } from "@/store/unionesStore";
 import type { Viaje } from "@/types/rutago";
 import {
-  ESTADO_VIAJE,
-  fechaLegible,
-  idEstado,
+  cuposLibres,
   nombreEstado,
+  sePuedeUnir,
   tituloRuta,
 } from "@/utils/viajes";
 import { mensajeDeError } from '@/utils/mensajes';
@@ -34,7 +33,7 @@ export default function ViajesDisponiblesScreen() {
   const { mostrar } = useToast();
   const [porUnirse, setPorUnirse] = useState<Viaje | null>(null);
   const viajes = useMemo(
-    () => consulta.viajes.filter((viaje) => idEstado(viaje) === ESTADO_VIAJE.BUSCANDO),
+    () => consulta.viajes.filter(sePuedeUnir),
     [consulta.viajes],
   );
 
@@ -105,7 +104,7 @@ export default function ViajesDisponiblesScreen() {
         <Marca />
         <Text style={styles.titulo}>Viajes disponibles</Text>
         <Text style={styles.descripcion}>
-          Viajes reales en estado «Buscando conductor» a los que todavía no te
+          Viajes con conductor, vehículo y cupos libres a los que todavía no te
           has unido.
         </Text>
 
@@ -161,7 +160,8 @@ export default function ViajesDisponiblesScreen() {
             <MaterialCommunityIcons name="bus" size={38} color={Colores.primario} />
             <Text style={styles.vacioTitulo}>No hay viajes disponibles</Text>
             <Text style={styles.vacioTexto}>
-              Cuando haya solicitudes abiertas, aparecerán aquí.
+              Cuando un conductor acepte un viaje con cupos libres, aparecerá
+              aquí.
             </Text>
           </View>
         )}
@@ -173,15 +173,22 @@ export default function ViajesDisponiblesScreen() {
                 <Text style={styles.nombreRuta}>{tituloRuta(viaje)}</Text>
                 <Text style={styles.estadoChip}>{nombreEstado(viaje)}</Text>
               </View>
-              <Text style={styles.dato}>Solicitud #{viaje.id}</Text>
+              <Text style={styles.dato}>Viaje #{viaje.id}</Text>
               <Text style={styles.dato}>
                 Horario: {viaje.horario?.horaSalida ?? "No disponible"}
               </Text>
               <Text style={styles.dato}>
-                Creado: {fechaLegible(viaje.createdAt)}
+                Conductor:{" "}
+                {[viaje.conductor?.nombres, viaje.conductor?.apellidos]
+                  .filter(Boolean)
+                  .join(" ") || "Asignado"}
               </Text>
               <Text style={styles.dato}>
-                Pasajeros: {viaje.pasajeros?.length ?? 0}
+                Vehículo: {viaje.vehiculo?.placa ?? "Asignado"}
+              </Text>
+              <Text style={styles.dato}>
+                Cupos libres: {cuposLibres(viaje)} de{" "}
+                {viaje.vehiculo?.capacidadPasajeros}
               </Text>
               <Pressable
                 style={[
