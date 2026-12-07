@@ -8,13 +8,41 @@ import {
 export type Registro = Record<string, unknown>;
 
 type CuerpoLista = RespuestaApi<unknown> & {
-  paginacion?: { total?: number };
+  paginacion?: { totalRegistros?: number; tienePaginaSiguiente?: boolean };
 };
 
 export type ListaRecurso = {
   items: Registro[];
   total: number | null;
 };
+
+export type PaginaLista<T> = {
+  items: T[];
+  total: number | null;
+  haySiguiente: boolean;
+};
+
+export const REGISTROS_POR_PAGINA = 20;
+
+export function leerPagina<T>(cuerpo: unknown): PaginaLista<T> {
+  const lista = cuerpo as CuerpoLista;
+  return {
+    items: extraerLista<T>(lista),
+    total: lista?.paginacion?.totalRegistros ?? null,
+    haySiguiente: lista?.paginacion?.tienePaginaSiguiente === true,
+  };
+}
+
+export async function listarPagina(
+  endpoint: string,
+  pagina: number,
+  params?: Record<string, string | number>,
+): Promise<PaginaLista<Registro>> {
+  const respuesta = await api.get<unknown>(endpoint, {
+    params: { ...params, paginaActual: pagina, registrosPorPagina: REGISTROS_POR_PAGINA },
+  });
+  return leerPagina<Registro>(respuesta.data);
+}
 
 export function texto(registro: Registro | null | undefined, ...claves: string[]): string {
   if (!registro) return '';
@@ -63,11 +91,8 @@ export async function listarRecurso(
       ...params,
     },
   });
-  const cuerpo = respuesta.data as CuerpoLista;
-  return {
-    items: extraerLista<Registro>(cuerpo),
-    total: cuerpo?.paginacion?.total ?? null,
-  };
+  const { items, total } = leerPagina<Registro>(respuesta.data);
+  return { items, total };
 }
 
 export async function obtenerRecurso(endpoint: string, id: number): Promise<Registro> {

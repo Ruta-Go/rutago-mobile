@@ -1,5 +1,6 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
+import { useListaPaginada, type ListaPaginada } from '@/hooks/useListaPaginada';
 import { useSesion } from '@/hooks/useSesion';
 import { CLAVES } from '@/services/consultas';
 import {
@@ -63,13 +64,10 @@ export function useDisponiblesPasajero(): EstadoConsulta & { viajes: Viaje[] } {
   return { viajes: consulta.data ?? SIN_VIAJES, ...estadoDe(consulta) };
 }
 
-export function useViajesAdmin(): EstadoConsulta & { viajes: Viaje[]; total: number | null } {
-  const consulta = useQuery({ queryKey: CLAVES.viajesAdmin, queryFn: listarViajesAdmin });
-  return {
-    viajes: consulta.data?.viajes ?? SIN_VIAJES,
-    total: consulta.data?.total ?? null,
-    ...estadoDe(consulta),
-  };
+export function useViajesAdmin(estados: number[] | null): ListaPaginada<Viaje> {
+  return useListaPaginada(CLAVES.viajesAdmin(estados?.join(',') ?? 'todos'), (pagina) =>
+    listarViajesAdmin(pagina, estados),
+  );
 }
 
 export function useDetalleViaje(viajeId: number): EstadoConsulta & { viaje: Viaje | null } {

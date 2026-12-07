@@ -4,6 +4,10 @@ import {
   avisoLocalDesdeEvento,
   COLORES_AVISO,
   colorDeNotificacion,
+  diaDeNotificacion,
+  estiloDeNotificacion,
+  iconoDeNotificacion,
+  seccionesDeNotificaciones,
   tiempoRelativo,
   viajeDeNotificacion,
 } from '@/utils/notificaciones';
@@ -31,6 +35,55 @@ describe('color del aviso', () => {
     expect(colorDeNotificacion(aviso({ tipo: 'viaje_pasajero' }))).toBe(
       COLORES_AVISO.verde,
     );
+  });
+});
+
+describe('ícono del aviso', () => {
+  it('usó un ícono por estado del viaje y por tipo de aviso', () => {
+    const conEstado = (estadoId: number) =>
+      iconoDeNotificacion(aviso({ tipo: 'viaje_estado', datos: { estadoId } }));
+    expect(conEstado(1)).toBe('magnify');
+    expect(conEstado(3)).toBe('bus');
+    expect(conEstado(5)).toBe('close-circle-outline');
+    expect(iconoDeNotificacion(aviso({ tipo: 'viaje_pasajero' }))).toBe('account-plus');
+    expect(iconoDeNotificacion(aviso({ tipo: 'otro' }))).toBe('bell-outline');
+  });
+
+  it('oscureció el amarillo para que el ícono se lea sobre su fondo', () => {
+    const estilo = estiloDeNotificacion(aviso({ tipo: 'viaje_estado', datos: { estadoId: 1 } }));
+    expect(estilo.color).toBe(COLORES_AVISO.amarilloOscuro);
+    expect(estilo.fondo).toBe(`${COLORES_AVISO.amarillo}26`);
+  });
+});
+
+describe('secciones de avisos', () => {
+  const ahora = new Date(2026, 10, 24, 12, 0);
+  const haceDias = (dias: number) => new Date(2026, 10, 24 - dias, 9, 0).toISOString();
+
+  it('nombró el día del aviso', () => {
+    expect(diaDeNotificacion(haceDias(0), ahora)).toBe('Hoy');
+    expect(diaDeNotificacion(haceDias(1), ahora)).toBe('Ayer');
+    expect(diaDeNotificacion(haceDias(4), ahora)).toBe('Esta semana');
+    expect(diaDeNotificacion(haceDias(9), ahora)).toBe('Anteriores');
+    expect(diaDeNotificacion(undefined, ahora)).toBe('Anteriores');
+  });
+
+  it('puso primero las sin leer y agrupó las leídas por día', () => {
+    const secciones = seccionesDeNotificaciones(
+      [
+        aviso({ id: 1, leida: false, createdAt: haceDias(3) }),
+        aviso({ id: 2, leida: true, createdAt: haceDias(0) }),
+        aviso({ id: 3, leida: true, createdAt: haceDias(1) }),
+        aviso({ id: 4, leida: true, createdAt: haceDias(1) }),
+      ],
+      ahora,
+    );
+
+    expect(secciones.map((s) => [s.titulo, s.data.map((n) => n.id)])).toEqual([
+      ['Sin leer', [1]],
+      ['Hoy', [2]],
+      ['Ayer', [3, 4]],
+    ]);
   });
 });
 

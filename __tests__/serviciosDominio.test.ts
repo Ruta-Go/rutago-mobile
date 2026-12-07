@@ -12,6 +12,7 @@ jest.mock('@/services/colaOffline', () => ({
 jest.mock('@/services/recursos', () => ({
   ...jest.requireActual('@/services/recursos'),
   listarRecurso: jest.fn(),
+  listarPagina: jest.fn(),
 }));
 
 import { AxiosError, AxiosHeaders } from 'axios';
@@ -20,7 +21,7 @@ import { api } from '@/services/api';
 import { buscarRutasPorParadas, listarBarriosConCache } from '@/services/catalogos';
 import { mutarConCola } from '@/services/colaOffline';
 import { cambiarContrasena, cambiarEstadoConductor } from '@/services/perfil';
-import { listarRecurso } from '@/services/recursos';
+import { leerPagina, listarPagina, listarRecurso } from '@/services/recursos';
 import { cambiarRolUsuario } from '@/services/usuarios';
 import { listarFlota, reportarUbicacionVehiculo } from '@/services/vehiculos';
 import {
@@ -38,6 +39,7 @@ import { mensajeDeError } from '@/utils/mensajes';
 const http = api as unknown as Record<'get' | 'post' | 'put' | 'patch' | 'delete', jest.Mock>;
 const cola = mutarConCola as jest.Mock;
 const listar = listarRecurso as jest.Mock;
+const listarUnaPagina = listarPagina as jest.Mock;
 
 function errorHttp(status: number, data?: unknown) {
   return new AxiosError('Request failed', String(status), undefined, undefined, {
@@ -98,10 +100,41 @@ describe('servicio de viajes', () => {
   });
 
   it('lista los viajes del administrador del más reciente al más antiguo', async () => {
-    listar.mockResolvedValue({ items: [{ id: 2 }], total: 40 });
+    const pagina = { items: [{ id: 2 }], total: 40, haySiguiente: true };
+    listarUnaPagina.mockResolvedValue(pagina);
 
-    await expect(listarViajesAdmin()).resolves.toEqual({ viajes: [{ id: 2 }], total: 40 });
-    expect(listar).toHaveBeenCalledWith('/viajes', { sortBy: 'createdAt', sortOrder: 'DESC' });
+    await expect(listarViajesAdmin()).resolves.toEqual(pagina);
+    expect(listarUnaPagina).toHaveBeenCalledWith('/viajes', 1, {
+      sortBy: 'createdAt',
+      sortOrder: 'DESC',
+    });
+  });
+
+  it('pide al backend los viajes de varios estados en una sola consulta', async () => {
+    listarUnaPagina.mockResolvedValue({ items: [], total: 0, haySiguiente: false });
+
+    await listarViajesAdmin(2, [4, 5]);
+
+    expect(listarUnaPagina).toHaveBeenCalledWith('/viajes', 2, {
+      sortBy: 'createdAt',
+      sortOrder: 'DESC',
+      estadoId: '4,5',
+    });
+  });
+
+  it('lee el total y si hay más páginas de la respuesta paginada', () => {
+    const cuerpo = {
+      success: true,
+      data: [{ id: 1 }],
+      paginacion: { totalRegistros: 41, tienePaginaSiguiente: true },
+    };
+
+    expect(leerPagina(cuerpo)).toEqual({ items: [{ id: 1 }], total: 41, haySiguiente: true });
+    expect(leerPagina({ success: true, data: [] })).toEqual({
+      items: [],
+      total: null,
+      haySiguiente: false,
+    });
   });
 });
 

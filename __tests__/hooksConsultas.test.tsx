@@ -146,8 +146,9 @@ describe('useMisViajes y useAccionesViaje', () => {
 describe('useNotificaciones', () => {
   it('marca como leída al instante y revierte si el backend falla', async () => {
     mock(notificaciones.listarNotificacionesConCache).mockResolvedValue({
-      datos: [{ id: 5, leida: false }],
-      offline: false,
+      items: [{ id: 5, leida: false }],
+      total: 1,
+      haySiguiente: false,
     });
     let responder: (valor: unknown) => void = () => undefined;
     mock(notificaciones.marcarNotificacionLeida).mockReturnValue(
@@ -168,6 +169,27 @@ describe('useNotificaciones', () => {
       responder({ ok: false, offline: false, error: new Error('falló') });
     });
     await waitFor(() => expect(result.current.noLeidas).toBe(1));
+  });
+
+  it('suma la página siguiente al pedir más avisos', async () => {
+    mock(notificaciones.listarNotificacionesConCache).mockImplementation(
+      async (_usuario: unknown, pagina: number) =>
+        pagina === 1
+          ? { items: [{ id: 1, leida: false }], total: 2, haySiguiente: true }
+          : { items: [{ id: 2, leida: true }], total: 2, haySiguiente: false },
+    );
+
+    const { result } = await renderHook(() => useNotificaciones(), { wrapper: Proveedor });
+    await waitFor(() => expect(result.current.notificaciones).toHaveLength(1));
+    expect(result.current.hayMas).toBe(true);
+
+    await act(async () => {
+      result.current.cargarMas();
+    });
+
+    await waitFor(() => expect(result.current.notificaciones).toHaveLength(2));
+    expect(result.current.hayMas).toBe(false);
+    expect(notificaciones.listarNotificacionesConCache).toHaveBeenLastCalledWith(expect.anything(), 2);
   });
 });
 

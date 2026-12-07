@@ -2,9 +2,10 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Notificaciones from 'expo-notifications';
 import { Platform } from 'react-native';
 
-import { api, extraerDatos, extraerLista } from '@/services/api';
+import { api, extraerDatos } from '@/services/api';
 import { mutarConCola, type ResultadoMutacion } from '@/services/colaOffline';
 import { obtenerConCache } from '@/services/offline';
+import { leerPagina, REGISTROS_POR_PAGINA, type PaginaLista } from '@/services/recursos';
 import type { Notificacion } from '@/types/rutago';
 
 let manejadorInstalado = false;
@@ -17,15 +18,22 @@ export type DatosNuevaNotificacion = {
   viajeId?: number;
 };
 
-export async function listarNotificaciones(): Promise<Notificacion[]> {
-  const respuesta = await api.get<unknown>('/notificaciones');
-  return extraerLista<Notificacion>(respuesta.data);
+export async function listarNotificaciones(pagina = 1): Promise<PaginaLista<Notificacion>> {
+  const respuesta = await api.get<unknown>('/notificaciones', {
+    params: { paginaActual: pagina, registrosPorPagina: REGISTROS_POR_PAGINA },
+  });
+  return leerPagina<Notificacion>(respuesta.data);
 }
 
-export function listarNotificacionesConCache(
+export async function listarNotificacionesConCache(
   claveUsuario: string | number,
-): Promise<{ datos: Notificacion[]; offline: boolean }> {
-  return obtenerConCache<Notificacion[]>(`notificaciones-${claveUsuario}`, listarNotificaciones);
+  pagina = 1,
+): Promise<PaginaLista<Notificacion>> {
+  if (pagina > 1) return listarNotificaciones(pagina);
+  const { datos } = await obtenerConCache(`notificaciones-p1-${claveUsuario}`, () =>
+    listarNotificaciones(1),
+  );
+  return datos;
 }
 
 export function marcarNotificacionLeida(notificacionId: number): Promise<ResultadoMutacion<unknown>> {

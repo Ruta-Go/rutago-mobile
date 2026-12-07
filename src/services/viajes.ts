@@ -1,7 +1,7 @@
 import { api, extraerDatos, extraerLista } from '@/services/api';
 import { mutarConCola, type ResultadoMutacion } from '@/services/colaOffline';
 import { obtenerConCache } from '@/services/offline';
-import { listarRecurso } from '@/services/recursos';
+import { listarPagina, type PaginaLista } from '@/services/recursos';
 import type { Viaje } from '@/types/rutago';
 
 type RespuestaMensaje = { message?: string };
@@ -35,9 +35,16 @@ export async function listarDisponiblesPasajero(): Promise<Viaje[]> {
   return extraerLista<Viaje>(respuesta.data);
 }
 
-export async function listarViajesAdmin(): Promise<{ viajes: Viaje[]; total: number | null }> {
-  const resultado = await listarRecurso('/viajes', { sortBy: 'createdAt', sortOrder: 'DESC' });
-  return { viajes: resultado.items as unknown as Viaje[], total: resultado.total };
+export async function listarViajesAdmin(
+  pagina = 1,
+  estados: number[] | null = null,
+): Promise<PaginaLista<Viaje>> {
+  const resultado = await listarPagina('/viajes', pagina, {
+    sortBy: 'createdAt',
+    sortOrder: 'DESC',
+    ...(estados?.length ? { estadoId: estados.join(',') } : {}),
+  });
+  return { ...resultado, items: resultado.items as unknown as Viaje[] };
 }
 
 export async function obtenerViaje(viajeId: number): Promise<Viaje | null> {

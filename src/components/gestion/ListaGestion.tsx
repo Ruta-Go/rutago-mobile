@@ -1,8 +1,9 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
+  FlatList,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -18,10 +19,12 @@ import { volverSeguro } from '@/utils/navegacion';
 
 import { RECURSOS, recursoPermitido } from '@/constants/gestion';
 import { ROLES } from '@/constants/roles';
+import { useListaPaginada } from '@/hooks/useListaPaginada';
 import { useSesion } from '@/hooks/useSesion';
+import { CLAVES } from '@/services/consultas';
 import {
   eliminarRecurso,
-  listarRecurso,
+  listarPagina,
   numero,
   type Registro,
 } from '@/services/recursos';
@@ -34,42 +37,46 @@ export default function ListaGestion({ recursoFijo }: { recursoFijo?: string }) 
   const recurso = String(recursoFijo ?? params.recurso ?? '');
   const config = RECURSOS[recurso];
 
-  const [items, setItems] = useState<Registro[]>([]);
-  const [total, setTotal] = useState<number | null>(null);
+  const esAdmin = rolId === ROLES.ADMINISTRADOR;
   const [busqueda, setBusqueda] = useState('');
-  const [cargando, setCargando] = useState(true);
-  const [refrescando, setRefrescando] = useState(false);
+  const [termino, setTermino] = useState('');
   const [eliminando, setEliminando] = useState<number | null>(null);
   const [itemAEliminar, setItemAEliminar] = useState<Registro | null>(null);
   const { mostrar } = useToast();
 
-  const cargar = useCallback(async () => {
-    if (!config) {
-      setCargando(false);
-      return;
-    }
-    try {
-      const respuesta = await listarRecurso(config.endpoint, {
-        ...(busqueda.trim() ? { q: busqueda.trim() } : {}),
-      });
-      setItems(respuesta.items);
-      setTotal(respuesta.total);
-    } catch (error) {
-      console.warn(`Error al listar ${recurso}:`, mensajeDeError(error));
-      mostrar(mensajeDeError(error), { tipo: 'error' });
-    } finally {
-      setCargando(false);
-      setRefrescando(false);
-    }
-  }, [busqueda, config, mostrar, recurso]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void Promise.resolve().then(cargar);
-    }, [cargar]),
+  const {
+    items,
+    total,
+    cargando,
+    refrescando,
+    cargandoMas,
+    error,
+    errorAlCargarMas,
+    refrescar,
+    cargarMas,
+  } = useListaPaginada(
+    CLAVES.gestion(recurso, termino),
+    (pagina) => listarPagina(config.endpoint, pagina, termino ? { q: termino } : undefined),
+    Boolean(config) && esAdmin,
   );
 
-  if (!config || rolId !== ROLES.ADMINISTRADOR) {
+  useEffect(() => {
+    if (!error) return;
+    console.warn(`Error al listar ${recurso}:`, mensajeDeError(error));
+    mostrar(mensajeDeError(error), { tipo: 'error' });
+  }, [error, mostrar, recurso]);
+
+  const yaEnfocada = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (yaEnfocada.current) void refrescar();
+      yaEnfocada.current = true;
+    }, [refrescar]),
+  );
+
+  const buscar = () => setTermino(busqueda.trim());
+
+  if (!config || !esAdmin) {
     return (
       <>
         <Stack.Screen options={{ headerShown: false }} />
@@ -108,7 +115,7 @@ export default function ListaGestion({ recursoFijo }: { recursoFijo?: string }) 
       setEliminando(id);
       setItemAEliminar(null);
       await eliminarRecurso(config.endpoint, id);
-      await cargar();
+      await refrescar();
       mostrar('El registro se eliminó.', { tipo: 'exito' });
     } catch (error) {
       mostrar(mensajeDeError(error), { tipo: 'error' });
@@ -117,112 +124,130 @@ export default function ListaGestion({ recursoFijo }: { recursoFijo?: string }) 
     }
   };
 
+  const renderizar = ({ item }: { item: Registro }) => {
+    const id = numero(item, 'id');
+    return (
+      <View style={styles.tarjeta}>
+        <Text style={styles.registroId}>#{id ?? '—'}</Text>
+        {config.columnas(item).filter(Boolean).map((valor, posicion) => (
+          <Text style={styles.registroTexto} key={posicion}>
+            {valor}
+          </Text>
+        ))}
+        <View style={styles.acciones}>
+          {puedeEditar && (
+            <Pressable
+              style={styles.botonAccion}
+              onPress={() => id != null && abrirDetalle(id)}>
+              <Text style={styles.textoAccion}>Editar</Text>
+            </Pressable>
+          )}
+          {puedeEliminar && (
+            <Pressable
+              style={[styles.botonAccion, styles.botonEliminar]}
+              onPress={() => confirmarEliminacion(item)}
+              disabled={eliminando === id}>
+              <Text style={styles.textoEliminar}>
+                {eliminando === id ? 'Eliminando...' : 'Eliminar'}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      </View>
+    );
+  };
+
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
 
-      <ScrollView
+      <FlatList
         style={styles.container}
         contentContainerStyle={styles.contenido}
+        data={cargando ? [] : items}
+        keyExtractor={(item, indice) => String(numero(item, 'id') ?? `sin-id-${indice}`)}
+        renderItem={renderizar}
+        onEndReached={cargarMas}
+        onEndReachedThreshold={0.5}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             refreshing={refrescando}
-            onRefresh={() => {
-              setRefrescando(true);
-              void cargar();
-            }}
-            colors={['#087A35']}
+            onRefresh={() => void refrescar()}
+            colors={[Colores.primario]}
           />
-        }>
-        {recursoFijo ? (
-          <EncabezadoPestana
-            titulo={config.titulo}
-            subtitulo={total != null ? `${total} registrados` : undefined}
-          />
-        ) : (
+        }
+        ListHeaderComponent={
           <>
-            <Pressable style={styles.volver} onPress={() => volverSeguro('/admin/panel')}>
-              <MaterialCommunityIcons name="arrow-left" size={18} color={Colores.primario} />
-              <Text style={styles.volverTexto}>Volver</Text>
+            {recursoFijo ? (
+              <EncabezadoPestana
+                titulo={config.titulo}
+                subtitulo={total != null ? `${total} registrados` : undefined}
+              />
+            ) : (
+              <>
+                <Pressable style={styles.volver} onPress={() => volverSeguro('/admin/panel')}>
+                  <MaterialCommunityIcons name="arrow-left" size={18} color={Colores.primario} />
+                  <Text style={styles.volverTexto}>Volver</Text>
+                </Pressable>
+
+                <Marca />
+                <Text style={styles.titulo}>{config.titulo}</Text>
+                <Text style={styles.descripcion}>
+                  Datos consultados directamente a {config.endpoint}.
+                </Text>
+              </>
+            )}
+
+            <TextInput
+              style={styles.busqueda}
+              value={busqueda}
+              onChangeText={setBusqueda}
+              onSubmitEditing={buscar}
+              placeholder={`Buscar ${config.singular}`}
+              placeholderTextColor="#9CA3AF"
+            />
+            <Pressable style={styles.botonBuscar} onPress={buscar}>
+              <Text style={styles.textoBotonBuscar}>Buscar</Text>
             </Pressable>
 
-            <Marca />
-            <Text style={styles.titulo}>{config.titulo}</Text>
-            <Text style={styles.descripcion}>
-              Datos consultados directamente a {config.endpoint}.
-            </Text>
+            {puedeCrear && (
+              <Pressable style={styles.boton} onPress={() => abrirDetalle()}>
+                <Text style={styles.textoBoton}>+ Nuevo {config.singular}</Text>
+              </Pressable>
+            )}
+
+            {cargando && <SkeletonLista cantidad={3} separacion={14} />}
+
+            {!cargando && items.length > 0 && (
+              <Text style={styles.total}>
+                {total ?? items.length} registro{(total ?? items.length) === 1 ? '' : 's'}
+              </Text>
+            )}
           </>
-        )}
-
-        <TextInput
-          style={styles.busqueda}
-          value={busqueda}
-          onChangeText={setBusqueda}
-          onSubmitEditing={() => void cargar()}
-          placeholder={`Buscar ${config.singular}`}
-          placeholderTextColor="#9CA3AF"
-        />
-        <Pressable style={styles.botonBuscar} onPress={() => void cargar()}>
-          <Text style={styles.textoBotonBuscar}>Buscar</Text>
-        </Pressable>
-
-        {puedeCrear && (
-          <Pressable style={styles.boton} onPress={() => abrirDetalle()}>
-            <Text style={styles.textoBoton}>+ Nuevo {config.singular}</Text>
-          </Pressable>
-        )}
-
-        {cargando ? (
-          <SkeletonLista cantidad={3} separacion={14} />
-        ) : items.length === 0 ? (
-          <View style={styles.vacio}>
-            <Text style={styles.vacioTitulo}>No hay registros</Text>
-            <Text style={styles.vacioTexto}>
-              {busqueda.trim()
-                ? 'Prueba con otro término de búsqueda.'
-                : 'Los datos aparecerán aquí cuando existan en el backend.'}
-            </Text>
-          </View>
-        ) : (
-          <>
-            <Text style={styles.total}>
-              {total ?? items.length} registro{total === 1 ? '' : 's'}
-            </Text>
-            {items.map((item, indice) => {
-              const id = numero(item, 'id');
-              return (
-                <View style={styles.tarjeta} key={id ?? indice}>
-                  <Text style={styles.registroId}>#{id ?? '—'}</Text>
-                  {config.columnas(item).filter(Boolean).map((valor, posicion) => (
-                    <Text style={styles.registroTexto} key={posicion}>
-                      {valor}
-                    </Text>
-                  ))}
-                  <View style={styles.acciones}>
-                    {puedeEditar && (
-                      <Pressable
-                        style={styles.botonAccion}
-                        onPress={() => id != null && abrirDetalle(id)}>
-                        <Text style={styles.textoAccion}>Editar</Text>
-                      </Pressable>
-                    )}
-                    {puedeEliminar && (
-                      <Pressable
-                        style={[styles.botonAccion, styles.botonEliminar]}
-                        onPress={() => confirmarEliminacion(item)}
-                        disabled={eliminando === id}>
-                        <Text style={styles.textoEliminar}>
-                          {eliminando === id ? 'Eliminando...' : 'Eliminar'}
-                        </Text>
-                      </Pressable>
-                    )}
-                  </View>
-                </View>
-              );
-            })}
-          </>
-        )}
-      </ScrollView>
+        }
+        ListEmptyComponent={
+          cargando ? undefined : (
+            <View style={styles.vacio}>
+              <Text style={styles.vacioTitulo}>No hay registros</Text>
+              <Text style={styles.vacioTexto}>
+                {termino
+                  ? 'Prueba con otro término de búsqueda.'
+                  : 'Los datos aparecerán aquí cuando existan en el backend.'}
+              </Text>
+            </View>
+          )
+        }
+        ListFooterComponent={
+          cargandoMas ? (
+            <ActivityIndicator style={styles.pie} color={Colores.primario} />
+          ) : errorAlCargarMas ? (
+            <Pressable accessibilityRole="button" style={styles.pie} onPress={cargarMas}>
+              <Text style={styles.reintentar}>No se pudieron cargar más registros. Reintentar</Text>
+            </Pressable>
+          ) : undefined
+        }
+      />
 
       <ConfirmModal
         visible={itemAEliminar != null}
@@ -299,4 +324,6 @@ const styles = StyleSheet.create({
   textoAccion: { color: '#087A35', fontSize: 13, fontWeight: '700' },
   botonEliminar: { borderColor: '#B91C1C' },
   textoEliminar: { color: '#B91C1C', fontSize: 13, fontWeight: '700' },
+  pie: { paddingVertical: 16, alignItems: 'center' },
+  reintentar: { color: Colores.primario, fontSize: 13, fontWeight: '600', textAlign: 'center' },
 });
