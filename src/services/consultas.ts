@@ -52,8 +52,9 @@ export const CLAVES = {
   misViajes: (usuario: IdUsuario) => ['viajes', 'mios', usuario ?? 'anon'] as const,
   disponiblesConductor: ['viajes', 'disponibles', 'conductor'] as const,
   disponiblesPasajero: ['viajes', 'disponibles', 'pasajero'] as const,
-  viajesAdmin: ['viajes', 'admin'] as const,
+  viajesAdmin: (estados: string) => ['viajes', 'admin', estados] as const,
   viaje: (viajeId: number) => ['viajes', 'detalle', viajeId] as const,
   perfil: (usuario: IdUsuario) => ['perfil', usuario ?? 'anon'] as const,
-  notificaciones: (usuario: IdUsuario) => ['notificaciones', usuario ?? 'anon'] as const,
+  notificaciones: (usuario: IdUsuario) => ['notificaciones', 'paginas', usuario ?? 'anon'] as const,
+  gestion: (recurso: string, termino: string) => ['gestion', recurso, termino] as const,
 };

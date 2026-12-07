@@ -17,7 +17,7 @@ jest.mock('@/components/mapa/MapaIntegrado', () => {
 });
 
 jest.mock('@/services/recursos', () => ({
-  listarRecurso: jest.fn(),
+  listarPagina: jest.fn(),
 }));
 
 import type { ReactElement } from 'react';
@@ -26,10 +26,10 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
 import ViajesAdmin from '@/app/admin/viajes';
-import { listarRecurso } from '@/services/recursos';
+import { listarPagina } from '@/services/recursos';
 import { crearClienteConsultas } from '@/services/consultas';
 
-const listar = listarRecurso as jest.Mock;
+const listar = listarPagina as jest.Mock;
 const empujar = router.push as jest.Mock;
 
 function conConsultas(pantalla: ReactElement) {
@@ -51,7 +51,13 @@ const viajes = [
 describe('viajes del administrador', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    listar.mockResolvedValue({ items: viajes, total: viajes.length });
+    listar.mockImplementation(
+      async (_endpoint: string, _pagina: number, params?: { estadoId?: string }) => {
+        const estados = params?.estadoId?.split(',').map(Number);
+        const items = estados ? viajes.filter((v) => estados.includes(v.estado.id)) : viajes;
+        return { items, total: items.length, haySiguiente: false };
+      },
+    );
   });
 
   it('lista todos los viajes y abre el detalle al tocar uno', async () => {
@@ -73,7 +79,8 @@ describe('viajes del administrador', () => {
 
     await fireEvent.press(screen.getByTestId('filtro-sin-conductor'));
 
-    expect(screen.getByTestId('viaje-1')).toBeTruthy();
+    expect(listar).toHaveBeenLastCalledWith('/viajes', 1, expect.objectContaining({ estadoId: '1' }));
+    expect(await screen.findByTestId('viaje-1')).toBeTruthy();
     expect(screen.queryByTestId('viaje-2')).toBeNull();
     expect(screen.queryByTestId('viaje-3')).toBeNull();
   });
@@ -84,7 +91,7 @@ describe('viajes del administrador', () => {
 
     await fireEvent.press(screen.getByTestId('filtro-en-vivo'));
 
-    expect(screen.getByTestId('viaje-2')).toBeTruthy();
+    expect(await screen.findByTestId('viaje-2')).toBeTruthy();
     expect(screen.queryByTestId('viaje-1')).toBeNull();
     expect(screen.getByTestId('mapa').props.children).toBe('puntos:1');
   });
@@ -95,11 +102,28 @@ describe('viajes del administrador', () => {
 
     await fireEvent.press(screen.getByTestId('filtro-reportes'));
 
-    expect(screen.getByTestId('resumen-reportes')).toBeTruthy();
+    expect(listar).toHaveBeenLastCalledWith('/viajes', 1, expect.objectContaining({ estadoId: '4,5' }));
+    expect(await screen.findByTestId('resumen-reportes')).toBeTruthy();
     expect(screen.getByText('2')).toBeTruthy();
     expect(screen.getByText('1')).toBeTruthy();
     expect(screen.getByText(/8[.,]000/)).toBeTruthy();
     expect(screen.queryByTestId('viaje-1')).toBeNull();
     expect(screen.getByTestId('viaje-3')).toBeTruthy();
+  });
+
+  it('pide la página siguiente al llegar al final de la lista', async () => {
+    listar.mockImplementation(async (_endpoint: string, pagina: number) =>
+      pagina === 1
+        ? { items: viajes.slice(0, 3), total: 5, haySiguiente: true }
+        : { items: viajes.slice(3), total: 5, haySiguiente: false },
+    );
+    await render(conConsultas(<ViajesAdmin />));
+    await screen.findByTestId('viaje-3');
+    expect(screen.queryByTestId('viaje-4')).toBeNull();
+
+    await fireEvent(screen.getByTestId('lista-viajes'), 'onEndReached');
+
+    expect(await screen.findByTestId('viaje-5')).toBeTruthy();
+    expect(listar).toHaveBeenLastCalledWith('/viajes', 2, expect.anything());
   });
 });
