@@ -20,6 +20,15 @@ export type TrazoMapa = {
   fin?: string;
 };
 
+export type PoligonoMapa = {
+  /** Primer anillo = contorno exterior; los siguientes = huecos. */
+  anillos: PuntoMapa[][];
+  /** Texto del popup al tocar la zona. */
+  etiqueta?: string;
+  /** Color de borde y relleno; por defecto el primario de la app. */
+  color?: string;
+};
+
 type Propiedades = {
   puntos?: PuntoMapa[];
   trazo?: PuntoMapa[];
@@ -27,6 +36,8 @@ type Propiedades = {
   fin?: string;
   /** Varias rutas a la vez; se dibujan junto con `trazo` si también viene. */
   trazos?: TrazoMapa[];
+  /** Zonas cerradas (GeoJSON, coberturas, radios de búsqueda). */
+  poligonos?: PoligonoMapa[];
   altura?: number;
 };
 
@@ -60,10 +71,14 @@ function textoSeguro(texto: string): string {
   return texto.slice(0, 80).replace(/[&<>"']/g, (caracter) => ENTIDADES_HTML[caracter]);
 }
 
-function construirHtml(puntos: PuntoMapa[], trazos: TrazoMapa[]): string {
+function construirHtml(
+  puntos: PuntoMapa[],
+  trazos: TrazoMapa[],
+  poligonos: PoligonoMapa[],
+): string {
   const datos = JSON.stringify({
     bus: { fondo: Colores.carbon, icono: Colores.secundario },
-    colores: { inicio: Colores.primario, fin: Colores.error },
+    colores: { inicio: Colores.primario, fin: Colores.error, zona: Colores.primario },
     puntos: puntos.map((punto) => ({
       lat: punto.latitud,
       lng: punto.longitud,
@@ -75,6 +90,13 @@ function construirHtml(puntos: PuntoMapa[], trazos: TrazoMapa[]): string {
       coordenadas: trazo.puntos.map((punto) => [punto.latitud, punto.longitud]),
       inicio: textoSeguro(`Inicio: ${trazo.inicio ?? 'Origen'}`),
       fin: textoSeguro(`Fin: ${trazo.fin ?? 'Destino'}`),
+    })),
+    poligonos: poligonos.map((poligono) => ({
+      anillos: poligono.anillos.map((anillo) =>
+        anillo.map((punto) => [punto.latitud, punto.longitud]),
+      ),
+      etiqueta: textoSeguro(poligono.etiqueta ?? 'Zona'),
+      color: poligono.color ?? Colores.primario,
     })),
   }).replace(/</g, '\\u003c');
 
@@ -117,6 +139,17 @@ function construirHtml(puntos: PuntoMapa[], trazos: TrazoMapa[]): string {
         coordenadas.forEach(function (p) { limites.push(p); });
         agregarPin(coordenadas[0], datos.colores.inicio, trazo.inicio);
         agregarPin(coordenadas[coordenadas.length - 1], datos.colores.fin, trazo.fin);
+      });
+
+      datos.poligonos.forEach(function (poligono) {
+        if (!poligono.anillos.length) return;
+        L.polygon(poligono.anillos, {
+          color: poligono.color,
+          weight: 2,
+          fillColor: poligono.color,
+          fillOpacity: 0.12
+        }).addTo(mapa).bindPopup(poligono.etiqueta);
+        poligono.anillos[0].forEach(function (p) { limites.push(p); });
       });
 
       // Trazado del ícono "bus" de Material Design Icons.
@@ -166,7 +199,15 @@ function construirHtml(puntos: PuntoMapa[], trazos: TrazoMapa[]): string {
 }
 
 /** Mapa embebido con OpenStreetMap; no abre navegador externo ni requiere API key. */
-export function MapaIntegrado({ puntos, trazo, inicio, fin, trazos, altura = 260 }: Propiedades) {
+export function MapaIntegrado({
+  puntos,
+  trazo,
+  inicio,
+  fin,
+  trazos,
+  poligonos,
+  altura = 260,
+}: Propiedades) {
   const ubicaciones = useMemo(() => puntosValidos(puntos), [puntos]);
   const recorridos = useMemo(
     () =>
@@ -175,10 +216,25 @@ export function MapaIntegrado({ puntos, trazo, inicio, fin, trazos, altura = 260
         .filter((recorrido) => recorrido.puntos.length > 1),
     [trazo, inicio, fin, trazos],
   );
-  const html = useMemo(() => construirHtml(ubicaciones, recorridos), [ubicaciones, recorridos]);
+  const zonas = useMemo(
+    () =>
+      (poligonos ?? [])
+        .map((poligono) => ({
+          ...poligono,
+          anillos: poligono.anillos
+            .map((anillo) => puntosValidos(anillo))
+            .filter((anillo) => anillo.length >= 3),
+        }))
+        .filter((poligono) => poligono.anillos.length > 0),
+    [poligonos],
+  );
+  const html = useMemo(
+    () => construirHtml(ubicaciones, recorridos, zonas),
+    [ubicaciones, recorridos, zonas],
+  );
   const [completo, setCompleto] = useState(false);
 
-  if (ubicaciones.length === 0 && recorridos.length === 0) {
+  if (ubicaciones.length === 0 && recorridos.length === 0 && zonas.length === 0) {
     return (
       <View style={[styles.contenedor, { height: altura }, styles.vacio]}>
         <Text style={styles.vacioTitulo}>Ubicación no disponible todavía</Text>

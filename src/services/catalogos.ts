@@ -62,6 +62,9 @@ export async function buscarRutasPorParadas(
   }
 }
 
+/** Radio real que se le envía al backend en la búsqueda por distancia. */
+export const RADIO_BUSQUEDA_METROS = 15000;
+
 export async function buscarRutasCercanas(
   latitud: number,
   longitud: number,
@@ -69,7 +72,7 @@ export async function buscarRutasCercanas(
   const respuesta = await api.post<unknown>('/rutas/cercanas', {
     latitud,
     longitud,
-    radioMetros: 15000,
+    radioMetros: RADIO_BUSQUEDA_METROS,
     limite: 20,
   });
   const cuerpo = respuesta.data as { motor?: string };

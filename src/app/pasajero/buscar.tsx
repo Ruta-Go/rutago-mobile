@@ -12,7 +12,12 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
 
-import { MapaIntegrado, type PuntoMapa, type TrazoMapa } from '@/components/mapa/MapaIntegrado';
+import {
+  MapaIntegrado,
+  type PuntoMapa,
+  type PoligonoMapa,
+  type TrazoMapa,
+} from '@/components/mapa/MapaIntegrado';
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
 import { ConfirmModal, SkeletonLista, useToast } from '@/components/ui';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
@@ -21,9 +26,11 @@ import {
   buscarRutasCercanas,
   buscarRutasPorParadas,
   listarBarriosConCache,
+  RADIO_BUSQUEDA_METROS,
   type BarrioCatalogo,
   type RutaEncontrada,
 } from '@/services/catalogos';
+import { radioComoPoligono } from '@/utils/geometria';
 import { mensajeDeError } from '@/utils/mensajes';
 import { trazoDeRuta } from '@/utils/viajes';
 
@@ -146,6 +153,19 @@ export default function BuscarViajesScreen() {
     inicio: ruta.origen?.nombre,
     fin: ruta.destino?.nombre,
   }));
+
+  /** El mismo radio que se envía al backend: se dibuja para ver qué zona cubre la búsqueda. */
+  const poligonoRadio: PoligonoMapa[] = ubicacion
+    ? [
+        {
+          anillos: [
+            radioComoPoligono(ubicacion.latitud, ubicacion.longitud, RADIO_BUSQUEDA_METROS),
+          ],
+          etiqueta: `Radio de búsqueda: ${RADIO_BUSQUEDA_METROS / 1000} km`,
+          color: Colores.primario,
+        },
+      ]
+    : [];
 
   return (
     <>
@@ -275,7 +295,12 @@ export default function BuscarViajesScreen() {
                 Cálculo del backend: {motorGeo === 'postgis' ? 'PostGIS' : 'JavaScript'}
               </Text>
             ) : null}
-            <MapaIntegrado puntos={puntosMapa} trazos={trazosResultados} altura={200} />
+            <MapaIntegrado
+              puntos={puntosMapa}
+              trazos={trazosResultados}
+              poligonos={poligonoRadio}
+              altura={200}
+            />
           </View>
         ) : null}
 
@@ -291,7 +316,9 @@ export default function BuscarViajesScreen() {
             <Text style={styles.vacioTitulo}>No encontramos rutas</Text>
             <Text style={styles.vacioTexto}>
               {ubicacion
-                ? 'No hay rutas registradas dentro de 15 km de tu ubicación real.'
+                ? `No hay rutas registradas dentro de ${
+                    RADIO_BUSQUEDA_METROS / 1000
+                  } km de tu ubicación real.`
                 : `No hay recorridos configurados entre ${origen} y ${destino}. Prueba con otro barrio o con la Universidad del Pacífico.`}
             </Text>
           </View>
