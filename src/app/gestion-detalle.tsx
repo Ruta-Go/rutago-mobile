@@ -11,6 +11,7 @@ import {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams } from 'expo-router';
 
+import { SelectorMapa } from '@/components/mapa/SelectorMapa';
 import { Marca, SkeletonLista, useToast } from '@/components/ui';
 import { Colores, Tipografia } from '@/constants/tema';
 import { volverSeguro } from '@/utils/navegacion';
@@ -32,6 +33,18 @@ import { esCorreoValido, validarPassword } from '@/utils/validacion';
 import { mensajeDeError } from '@/utils/mensajes';
 
 type Opcion = { id: number | string; etiqueta: string };
+
+const CAMPO_LONGITUD = 'longitud';
+const CAMPO_DISTANCIA = 'distanciaKm';
+const CAMPO_TIEMPO = 'tiempoEstimadoMinutos';
+
+function coordenadaDe(valores: Record<string, string>, campo: CampoForm) {
+  const latitud = Number(valores[campo.nombre]);
+  const longitud = Number(valores[CAMPO_LONGITUD]);
+  if (!valores[campo.nombre] || !valores[CAMPO_LONGITUD]) return null;
+  if (!Number.isFinite(latitud) || !Number.isFinite(longitud)) return null;
+  return { latitud, longitud };
+}
 
 const RUTAS_VALOR: Record<string, string[]> = {
   rolId: ['rol'],
@@ -125,6 +138,9 @@ export default function GestionDetalleScreen() {
         const iniciales: Record<string, string> = {};
         camposVisibles.forEach((campo) => {
           iniciales[campo.nombre] = leerValor(registro, campo);
+          if (campo.tipo === 'ubicacion') {
+            iniciales[CAMPO_LONGITUD] = leerValor(registro, { ...campo, nombre: CAMPO_LONGITUD });
+          }
         });
         setValores(iniciales);
       }
@@ -220,6 +236,14 @@ export default function GestionDetalleScreen() {
   const construirPayload = (): Registro => {
     const payload: Registro = {};
     camposVisibles.forEach((campo) => {
+      if (campo.tipo === 'ubicacion') {
+        const coordenada = coordenadaDe(valores, campo);
+        if (coordenada) {
+          payload[campo.nombre] = coordenada.latitud;
+          payload[CAMPO_LONGITUD] = coordenada.longitud;
+        }
+        return;
+      }
       const bruto = (valores[campo.nombre] ?? '').trim();
       if (!bruto) return;
       if (campo.nombre === 'activo') payload[campo.nombre] = bruto === '1';
@@ -299,7 +323,37 @@ export default function GestionDetalleScreen() {
                     {campo.etiqueta}
                     {campo.requerido ? ' *' : ''}
                   </Text>
-                  {campo.tipo === 'opciones' ? (
+                  {campo.tipo === 'ubicacion' ? (
+                    <SelectorMapa
+                      modo="punto"
+                      punto={coordenadaDe(valores, campo)}
+                      alCambiar={(punto) =>
+                        setValores((anterior) => ({
+                          ...anterior,
+                          [campo.nombre]: punto ? String(punto.latitud) : '',
+                          [CAMPO_LONGITUD]: punto ? String(punto.longitud) : '',
+                        }))
+                      }
+                    />
+                  ) : campo.tipo === 'trazado' ? (
+                    <SelectorMapa
+                      modo="trazado"
+                      geometria={valor}
+                      alCambiar={(trazado) => {
+                        setValores((anterior) => ({
+                          ...anterior,
+                          [campo.nombre]: trazado ? JSON.stringify(trazado.coordenadas) : '',
+                          [CAMPO_DISTANCIA]: trazado ? String(trazado.distanciaKm) : '',
+                          [CAMPO_TIEMPO]: trazado ? String(trazado.tiempoEstimadoMinutos) : '',
+                        }));
+                        setErrores((anterior) => ({
+                          ...anterior,
+                          [CAMPO_DISTANCIA]: '',
+                          [CAMPO_TIEMPO]: '',
+                        }));
+                      }}
+                    />
+                  ) : campo.tipo === 'opciones' ? (
                     <View style={styles.opciones}>
                       {opcionesCampo.length === 0 ? (
                         <Text style={styles.sinOpciones}>
