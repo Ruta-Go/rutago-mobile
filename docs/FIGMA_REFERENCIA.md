@@ -4,6 +4,9 @@ Fuente de verdad: `src/constants/tema.ts`, `src/constants/navegacion.ts` y los
 estilos de cada pantalla. Todo está extraído del código real: si Figma y la app
 difieren, gana este documento.
 
+> **Detalle pantalla por pantalla** (textos, botones, opciones, estados vacíos e
+> iconos de las 26 pantallas): ver [`INVENTARIO_PANTALLAS.md`](INVENTARIO_PANTALLAS.md).
+
 ## 1. Color
 
 | Token | Hex | Uso en la app |
