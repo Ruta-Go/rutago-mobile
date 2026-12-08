@@ -22,6 +22,8 @@ EXPO_PUBLIC_API_URL=https://rutago-backend-a303.onrender.com
 
 `EXPO_PUBLIC_API_URL` se incrusta en el bundle (Expo sólo expone variables `EXPO_PUBLIC_`). **Nunca pongas secretos aquí.** El cliente añade `/api` a esta URL.
 
+`EXPO_PUBLIC_OSRM_URL` es opcional: servidor OSRM con el que el formulario de rutas traza el recorrido en el mapa. Sin la variable usa `https://router.project-osrm.org`, igual que la web.
+
 3. Inicia la app:
 
 ```bash
