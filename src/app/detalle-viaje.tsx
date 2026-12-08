@@ -20,7 +20,14 @@ import { useDetalleViaje } from '@/hooks/useViajes';
 import { useUnionesStore } from '@/store/unionesStore';
 import type { UsuarioResumen, Viaje } from '@/types/rutago';
 import { volverSeguro } from '@/utils/navegacion';
-import { ESTADO_VIAJE, etiquetaEstado, idEstado } from '@/utils/viajes';
+import {
+  ESTADO_VIAJE,
+  etiquetaEstado,
+  idEstado,
+  puedeSalir,
+  salirCancelaSolicitud,
+  sePuedeUnir,
+} from '@/utils/viajes';
 import { mensajeDeError } from '@/utils/mensajes';
 
 function nombrePersona(persona?: UsuarioResumen): string | null {
@@ -71,14 +78,15 @@ export default function DetalleViajeScreen() {
     : consulta.error
       ? mensajeDeError(consulta.error)
       : null;
-  const { cambiarEstado } = useAccionesViaje();
+  const { cambiarEstado, bajarse } = useAccionesViaje();
   const cancelando = cambiarEstado.isPending;
+  const saliendo = bajarse.isPending;
   const { mostrar } = useToast();
-  const [confirmar, setConfirmar] = useState<'cancelar' | 'unirse' | null>(null);
+  const [confirmar, setConfirmar] = useState<'cancelar' | 'unirse' | 'salir' | null>(null);
 
   const estado = viaje ? idEstado(viaje) : null;
   const puedeCancelar =
-    (rolId === ROLES.PASAJERO || rolId === ROLES.CONDUCTOR) &&
+    rolId === ROLES.CONDUCTOR &&
     estado != null &&
     estado <= ESTADO_VIAJE.EN_CURSO;
   const viajeActivo =
@@ -126,12 +134,25 @@ export default function DetalleViajeScreen() {
         (pasajero) => String(pasajero.usuarioId ?? pasajero.id) === String(usuario.id),
       ),
   );
-  const admiteUniones =
-    estado === ESTADO_VIAJE.BUSCANDO || estado === ESTADO_VIAJE.ACEPTADO;
-  const sinCupo = capacidad != null && ocupados >= capacidad;
+  const esPasajero = rolId === ROLES.PASAJERO;
+  const sinCupo =
+    estado === ESTADO_VIAJE.ACEPTADO && capacidad != null && ocupados >= capacidad;
   const unionEnProceso = union?.estado === 'enviando' || union?.estado === 'pendiente';
-  const puedeUnirse =
-    rolId === ROLES.PASAJERO && admiteUniones && !yaEsPasajero && !sinCupo;
+  const puedeUnirse = esPasajero && viaje != null && sePuedeUnir(viaje) && !yaEsPasajero;
+  const puedeSalirDelViaje = esPasajero && viaje != null && yaEsPasajero && puedeSalir(viaje);
+
+  const salirConfirmado = async () => {
+    if (!viaje) return;
+    try {
+      const mensaje = await bajarse.mutateAsync(viaje.id);
+      mostrar(mensaje ?? 'Saliste del viaje.', { tipo: 'exito' });
+      void refrescar();
+    } catch (err) {
+      mostrar(mensajeDeError(err), { tipo: 'error' });
+    } finally {
+      setConfirmar(null);
+    }
+  };
 
   const confirmarUnion = () => {
     if (!viaje || uniendose || unionEnProceso) return;
@@ -169,7 +190,7 @@ export default function DetalleViajeScreen() {
           <SkeletonLista variante="detalle" cantidad={1} />
         )}
 
-        {!cargando && error && (
+        {!cargando && error && !viaje && (
           <View style={styles.aviso}>
             <Text style={styles.avisoError}>{error}</Text>
           </View>
@@ -235,8 +256,23 @@ export default function DetalleViajeScreen() {
               </Pressable>
             )}
 
-            {rolId === ROLES.PASAJERO && admiteUniones && !yaEsPasajero && sinCupo && (
+            {esPasajero && !yaEsPasajero && sinCupo && (
               <Text style={styles.avisoCupo}>Este viaje ya no tiene cupos disponibles.</Text>
+            )}
+
+            {puedeSalirDelViaje && (
+              <Pressable
+                testID="boton-salir"
+                accessibilityRole="button"
+                style={[styles.botonCancelar, saliendo && styles.botonDeshabilitado]}
+                disabled={saliendo}
+                onPress={() => setConfirmar('salir')}>
+                {saliendo ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.textoCancelar}>Salir del viaje</Text>
+                )}
+              </Pressable>
             )}
 
             {puedeCancelar && (
@@ -265,6 +301,21 @@ export default function DetalleViajeScreen() {
         cargando={cancelando}
         onCerrar={() => setConfirmar(null)}
         onConfirmar={() => void cancelarConfirmado()}
+      />
+      <ConfirmModal
+        visible={confirmar === 'salir'}
+        titulo="Salir del viaje"
+        mensaje={
+          viaje && salirCancelaSolicitud(viaje)
+            ? `Eres el único pasajero del viaje #${viaje.id}: al salir se cancelará la solicitud.`
+            : 'Los demás pasajeros seguirán en el viaje.'
+        }
+        textoCerrar="Volver"
+        textoConfirmar="Salir del viaje"
+        varianteConfirmar="peligro"
+        cargando={saliendo}
+        onCerrar={() => setConfirmar(null)}
+        onConfirmar={() => void salirConfirmado()}
       />
       <ConfirmModal
         visible={confirmar === 'unirse'}

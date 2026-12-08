@@ -8,10 +8,11 @@ import {
   Pressable,
   View,
 } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
 
-import { MapaIntegrado, type PuntoMapa } from '@/components/mapa/MapaIntegrado';
+import { MapaIntegrado, type PuntoMapa, type TrazoMapa } from '@/components/mapa/MapaIntegrado';
 import { EncabezadoPestana } from '@/components/navegacion/EncabezadoPestana';
 import { ConfirmModal, SkeletonLista, useToast } from '@/components/ui';
 import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
@@ -19,11 +20,12 @@ import { Colores, Espacios, Radios, Tipografia } from '@/constants/tema';
 import {
   buscarRutasCercanas,
   buscarRutasPorParadas,
-  listarBarrios,
+  listarBarriosConCache,
   type BarrioCatalogo,
   type RutaEncontrada,
 } from '@/services/catalogos';
 import { mensajeDeError } from '@/utils/mensajes';
+import { trazoDeRuta } from '@/utils/viajes';
 
 type Ruta = RutaEncontrada;
 
@@ -50,10 +52,10 @@ export default function BuscarViajesScreen() {
     let activo = true;
     const cargar = async () => {
       try {
-        const lista = await listarBarrios();
+        const lista = await listarBarriosConCache();
         if (activo) setBarrios(lista);
       } catch (error) {
-        console.error('No se pudo cargar el catálogo de barrios:', error);
+        console.warn('[barrios] sin conexión y sin catálogo guardado', error);
       }
     };
     void cargar();
@@ -139,6 +141,11 @@ export default function BuscarViajesScreen() {
         },
       ]
     : [];
+  const trazosResultados: TrazoMapa[] = resultados.map((ruta) => ({
+    puntos: trazoDeRuta(ruta.rutaGeometria),
+    inicio: ruta.origen?.nombre,
+    fin: ruta.destino?.nombre,
+  }));
 
   return (
     <>
@@ -268,7 +275,7 @@ export default function BuscarViajesScreen() {
                 Cálculo del backend: {motorGeo === 'postgis' ? 'PostGIS' : 'JavaScript'}
               </Text>
             ) : null}
-            <MapaIntegrado puntos={puntosMapa} altura={200} />
+            <MapaIntegrado puntos={puntosMapa} trazos={trazosResultados} altura={200} />
           </View>
         ) : null}
 
@@ -280,7 +287,7 @@ export default function BuscarViajesScreen() {
 
         {!cargando && busquedaRealizada && resultados.length === 0 && (
           <View style={styles.vacio}>
-            <Text style={styles.icono}>🚗</Text>
+            <MaterialCommunityIcons name="bus-alert" size={38} color={Colores.primario} />
             <Text style={styles.vacioTitulo}>No encontramos rutas</Text>
             <Text style={styles.vacioTexto}>
               {ubicacion
@@ -495,9 +502,6 @@ const styles = StyleSheet.create({
     marginTop: 5,
     backgroundColor: '#E6F4EC',
     borderRadius: 15,
-  },
-  icono: {
-    fontSize: 38,
   },
   vacioTitulo: {
     color: '#087A35',

@@ -1,9 +1,10 @@
+import { isAxiosError } from 'axios';
 import * as Location from 'expo-location';
 import * as SecureStore from 'expo-secure-store';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
 
-import { API_URL } from '@/services/api';
+import { api } from '@/services/api';
 
 export const TAREA_GPS_FONDO = 'rutago_gps_fondo';
 
@@ -11,57 +12,55 @@ const CLAVE_VEHICULO = 'rutago_gps_vehiculo';
 const CLAVE_VIAJE = 'rutago_gps_viaje';
 const CLAVE_ESTADO = 'rutago_gps_estado';
 
+const INTERVALO_MS = 30_000;
+
+/** 401: la sesión no se pudo renovar. 403/404: el vehículo ya no está en un viaje activo. */
+const ESTADOS_PARA_DETENER = [401, 403, 404];
+
 type DatosTarea = {
   locations?: Location.LocationObject[];
 };
 
-let tareaDefinida = false;
+export async function reportarDesdeFondo({
+  data,
+  error,
+}: TaskManager.TaskManagerTaskBody<unknown>): Promise<void> {
+  if (error) return;
+  const ubicaciones = (data as DatosTarea | null)?.locations;
+  const ultima = ubicaciones?.[ubicaciones.length - 1];
+  if (!ultima) return;
 
-/**
- * Definí la tarea una sola vez. El envío usa el token guardado y el endpoint real,
- * sin depender de que la pantalla esté abierta cuando el sistema entrega la coordenada.
- */
-function definirTarea(): void {
-  if (tareaDefinida || Platform.OS === 'web') return;
+  const [vehiculoId, estadoId] = await Promise.all([
+    SecureStore.getItemAsync(CLAVE_VEHICULO),
+    SecureStore.getItemAsync(CLAVE_ESTADO),
+  ]);
+  if (!vehiculoId) return;
 
-  TaskManager.defineTask(TAREA_GPS_FONDO, async ({ data, error }) => {
-    if (error) return;
-    const ubicaciones = (data as DatosTarea | null)?.locations;
-    const ultima = ubicaciones?.[ubicaciones.length - 1];
-    if (!ultima) return;
+  const velocidad = ultima.coords.speed;
+  const cuerpo: Record<string, number> = {
+    latitud: ultima.coords.latitude,
+    longitud: ultima.coords.longitude,
+    estadoId: Number(estadoId),
+  };
+  if (velocidad != null && Number.isFinite(velocidad)) {
+    cuerpo.velocidadActual = Math.round(velocidad * 3.6 * 10) / 10;
+  }
 
-    try {
-      const [token, vehiculoId, estadoId] = await Promise.all([
-        SecureStore.getItemAsync('rutago_token'),
-        SecureStore.getItemAsync(CLAVE_VEHICULO),
-        SecureStore.getItemAsync(CLAVE_ESTADO),
-      ]);
-      if (!token || !vehiculoId) return;
-
-      const velocidad = ultima.coords.speed;
-      const cuerpo: Record<string, number> = {
-        latitud: ultima.coords.latitude,
-        longitud: ultima.coords.longitude,
-        estadoId: Number(estadoId) || 2,
-      };
-      if (velocidad != null && Number.isFinite(velocidad)) {
-        cuerpo.velocidadActual = Math.round(velocidad * 3.6 * 10) / 10;
-      }
-
-      await fetch(`${API_URL}/api/vehiculos/${vehiculoId}/ubicacion`, {
-        method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(cuerpo),
-      });
-    } catch (error) {
-      console.warn('[gps-fondo] no se pudo reportar la coordenada', error);
+  try {
+    await api.put(`/vehiculos/${vehiculoId}/ubicacion`, cuerpo);
+  } catch (err) {
+    const estado = isAxiosError(err) ? err.response?.status : undefined;
+    if (estado !== undefined && ESTADOS_PARA_DETENER.includes(estado)) {
+      await detenerGpsFondo();
+      return;
     }
-  });
+    console.warn('[gps-fondo] no se pudo reportar la coordenada', err);
+  }
+}
 
-  tareaDefinida = true;
+// Android puede relanzar la app solo para entregar ubicaciones: la tarea debe existir al cargar.
+if (Platform.OS !== 'web') {
+  TaskManager.defineTask(TAREA_GPS_FONDO, reportarDesdeFondo);
 }
 
 /** Guardé el contexto del viaje y pedí el permiso de ubicación en segundo plano. */
@@ -71,7 +70,6 @@ export async function iniciarGpsFondo(
   estadoId: number,
 ): Promise<boolean> {
   if (Platform.OS === 'web') return false;
-  definirTarea();
 
   const permiso = await Location.requestBackgroundPermissionsAsync();
   if (permiso.status !== 'granted') return false;
@@ -84,7 +82,7 @@ export async function iniciarGpsFondo(
 
   await Location.startLocationUpdatesAsync(TAREA_GPS_FONDO, {
     accuracy: Location.Accuracy.High,
-    timeInterval: 15000,
+    timeInterval: INTERVALO_MS,
     distanceInterval: 10,
     showsBackgroundLocationIndicator: true,
     foregroundService: {

@@ -8,8 +8,10 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { SkeletonLista, useToast } from '@/components/ui';
+import { Colores } from '@/constants/tema';
 import { useSolicitudesConductor } from '@/hooks/useViajes';
 import type { Viaje } from '@/types/rutago';
 import { fechaLegible, nombreEstado, tituloRuta } from '@/utils/viajes';
@@ -46,7 +48,7 @@ export default function SolicitudesConductor({ cabecera }: { cabecera?: ReactNod
 
       {!cargando && solicitudes.length === 0 && (
         <View style={styles.vacio}>
-          <Text style={styles.icono}>📋</Text>
+          <MaterialCommunityIcons name="clipboard-text-outline" size={38} color={Colores.primario} />
           <Text style={styles.vacioTitulo}>No hay solicitudes pendientes</Text>
           <Text style={styles.vacioTexto}>
             Cuando haya viajes esperando conductor, aparecerán aquí.
@@ -98,7 +100,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#E6F4EC',
     borderRadius: 15,
   },
-  icono: { fontSize: 38 },
   vacioTitulo: { color: '#087A35', fontWeight: '800', fontSize: 16, marginTop: 12 },
   vacioTexto: {
     color: '#687385',

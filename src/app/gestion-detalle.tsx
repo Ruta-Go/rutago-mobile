@@ -8,9 +8,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams } from 'expo-router';
 
-import { SkeletonLista, useToast } from '@/components/ui';
+import { SelectorMapa } from '@/components/mapa/SelectorMapa';
+import { Marca, SkeletonLista, useToast } from '@/components/ui';
 import { Colores, Tipografia } from '@/constants/tema';
 import { volverSeguro } from '@/utils/navegacion';
 
@@ -31,6 +33,18 @@ import { esCorreoValido, validarPassword } from '@/utils/validacion';
 import { mensajeDeError } from '@/utils/mensajes';
 
 type Opcion = { id: number | string; etiqueta: string };
+
+const CAMPO_LONGITUD = 'longitud';
+const CAMPO_DISTANCIA = 'distanciaKm';
+const CAMPO_TIEMPO = 'tiempoEstimadoMinutos';
+
+function coordenadaDe(valores: Record<string, string>, campo: CampoForm) {
+  const latitud = Number(valores[campo.nombre]);
+  const longitud = Number(valores[CAMPO_LONGITUD]);
+  if (!valores[campo.nombre] || !valores[CAMPO_LONGITUD]) return null;
+  if (!Number.isFinite(latitud) || !Number.isFinite(longitud)) return null;
+  return { latitud, longitud };
+}
 
 const RUTAS_VALOR: Record<string, string[]> = {
   rolId: ['rol'],
@@ -124,11 +138,14 @@ export default function GestionDetalleScreen() {
         const iniciales: Record<string, string> = {};
         camposVisibles.forEach((campo) => {
           iniciales[campo.nombre] = leerValor(registro, campo);
+          if (campo.tipo === 'ubicacion') {
+            iniciales[CAMPO_LONGITUD] = leerValor(registro, { ...campo, nombre: CAMPO_LONGITUD });
+          }
         });
         setValores(iniciales);
       }
     } catch (error) {
-      console.error('Error al preparar formulario:', mensajeDeError(error, 'No se pudo cargar el formulario.'));
+      console.warn('Error al preparar formulario:', mensajeDeError(error, 'No se pudo cargar el formulario.'));
       mostrar(mensajeDeError(error, 'No se pudo cargar el formulario.'), { tipo: 'error' });
     } finally {
       setCargando(false);
@@ -219,6 +236,14 @@ export default function GestionDetalleScreen() {
   const construirPayload = (): Registro => {
     const payload: Registro = {};
     camposVisibles.forEach((campo) => {
+      if (campo.tipo === 'ubicacion') {
+        const coordenada = coordenadaDe(valores, campo);
+        if (coordenada) {
+          payload[campo.nombre] = coordenada.latitud;
+          payload[CAMPO_LONGITUD] = coordenada.longitud;
+        }
+        return;
+      }
       const bruto = (valores[campo.nombre] ?? '').trim();
       if (!bruto) return;
       if (campo.nombre === 'activo') payload[campo.nombre] = bruto === '1';
@@ -273,10 +298,11 @@ export default function GestionDetalleScreen() {
 
       <ScrollView style={styles.container} contentContainerStyle={styles.contenido}>
         <Pressable style={styles.volver} onPress={() => volverSeguro()}>
-          <Text style={styles.volverTexto}>← Volver</Text>
+          <MaterialCommunityIcons name="arrow-left" size={18} color={Colores.primario} />
+          <Text style={styles.volverTexto}>Volver</Text>
         </Pressable>
 
-        <Text style={styles.marca}>RUTA GO</Text>
+        <Marca />
         <Text style={styles.titulo}>
           {editando ? 'Editar' : 'Nuevo'} {config.singular}
         </Text>
@@ -297,7 +323,37 @@ export default function GestionDetalleScreen() {
                     {campo.etiqueta}
                     {campo.requerido ? ' *' : ''}
                   </Text>
-                  {campo.tipo === 'opciones' ? (
+                  {campo.tipo === 'ubicacion' ? (
+                    <SelectorMapa
+                      modo="punto"
+                      punto={coordenadaDe(valores, campo)}
+                      alCambiar={(punto) =>
+                        setValores((anterior) => ({
+                          ...anterior,
+                          [campo.nombre]: punto ? String(punto.latitud) : '',
+                          [CAMPO_LONGITUD]: punto ? String(punto.longitud) : '',
+                        }))
+                      }
+                    />
+                  ) : campo.tipo === 'trazado' ? (
+                    <SelectorMapa
+                      modo="trazado"
+                      geometria={valor}
+                      alCambiar={(trazado) => {
+                        setValores((anterior) => ({
+                          ...anterior,
+                          [campo.nombre]: trazado ? JSON.stringify(trazado.coordenadas) : '',
+                          [CAMPO_DISTANCIA]: trazado ? String(trazado.distanciaKm) : '',
+                          [CAMPO_TIEMPO]: trazado ? String(trazado.tiempoEstimadoMinutos) : '',
+                        }));
+                        setErrores((anterior) => ({
+                          ...anterior,
+                          [CAMPO_DISTANCIA]: '',
+                          [CAMPO_TIEMPO]: '',
+                        }));
+                      }}
+                    />
+                  ) : campo.tipo === 'opciones' ? (
                     <View style={styles.opciones}>
                       {opcionesCampo.length === 0 ? (
                         <Text style={styles.sinOpciones}>
@@ -383,9 +439,8 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
   contenido: { padding: 24, paddingTop: 65, paddingBottom: 40 },
   centro: { justifyContent: 'center', padding: 30 },
-  volver: { marginBottom: 22 },
+  volver: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginBottom: 22 },
   volverTexto: { color: '#087A35', fontSize: 15, fontWeight: '700' },
-  marca: { color: '#087A35', fontSize: 22, fontWeight: '900', letterSpacing: 4 },
   titulo: { color: '#202936', fontSize: 27, fontWeight: '800', marginTop: 16 },
   descripcion: { color: '#687385', fontSize: 14, marginTop: 8, lineHeight: 20 },
   formulario: { marginTop: 22 },

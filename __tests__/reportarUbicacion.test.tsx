@@ -34,8 +34,9 @@ jest.mock('@/services/gpsFondo', () => ({
   detenerGpsFondo: jest.fn(),
 }));
 
+const mockMapa = jest.fn((_propiedades: Record<string, unknown>) => null);
 jest.mock('@/components/mapa/MapaIntegrado', () => ({
-  MapaIntegrado: () => null,
+  MapaIntegrado: (propiedades: Record<string, unknown>) => mockMapa(propiedades),
 }));
 
 const mockMostrar = jest.fn();
@@ -178,5 +179,51 @@ describe('reportar ubicación: monitoreo en primer plano', () => {
       ),
     );
     expect(vigilar).not.toHaveBeenCalled();
+  });
+});
+
+describe('reportar ubicación: recorrido de la ruta', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('dibuja la ruta del viaje aunque todavía no haya un reporte de GPS', async () => {
+    obtener.mockImplementation(async (url: string) => {
+      if (url === '/viajes/me/mis-viajes') {
+        return {
+          data: {
+            data: [
+              {
+                ...viajeActivo,
+                ruta: {
+                  id: 2,
+                  origen: { id: 1, nombre: 'Centro' },
+                  destino: { id: 2, nombre: 'Norte' },
+                  rutaGeometria: JSON.stringify([
+                    [3.88, -77.03],
+                    [3.89, -77.02],
+                  ]),
+                },
+              },
+            ],
+          },
+        };
+      }
+      throw new Error('sin reporte previo');
+    });
+
+    await render(<ReportarUbicacionScreen />);
+
+    expect(await screen.findByText('Recorrido de la ruta')).toBeTruthy();
+    expect(mockMapa).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        inicio: 'Centro',
+        fin: 'Norte',
+        trazo: [
+          { latitud: 3.88, longitud: -77.03, tipo: 'ruta' },
+          { latitud: 3.89, longitud: -77.02, tipo: 'ruta' },
+        ],
+      }),
+    );
   });
 });

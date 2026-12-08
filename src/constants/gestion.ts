@@ -13,7 +13,9 @@ export type TipoCampo =
   | 'password'
   | 'fecha'
   | 'hora'
-  | 'opciones';
+  | 'opciones'
+  | 'ubicacion'
+  | 'trazado';
 
 export type OpcionFija = { id: number | string; etiqueta: string };
 
@@ -181,8 +183,7 @@ export const RECURSOS: Record<string, ConfigRecurso> = {
         endpointOpciones: '/estados-vehiculo',
         etiquetasOpcion: ['nombre'],
       },
-      { nombre: 'latitud', etiqueta: 'Latitud (opcional)', tipo: 'numero' },
-      { nombre: 'longitud', etiqueta: 'Longitud (opcional)', tipo: 'numero' },
+      { nombre: 'latitud', etiqueta: 'Ubicación inicial (opcional)', tipo: 'ubicacion' },
     ],
     columnas: (registro) => [
       texto(registro, 'placa') || idNombre(registro),
@@ -218,10 +219,10 @@ export const RECURSOS: Record<string, ConfigRecurso> = {
         endpointOpciones: '/comunas',
         etiquetasOpcion: ['nombre'],
       },
-      { nombre: 'descripcion', etiqueta: 'Descripción', tipo: 'texto', maxLength: 500 },
+      { nombre: 'rutaGeometria', etiqueta: 'Recorrido en el mapa', tipo: 'trazado' },
       { nombre: 'distanciaKm', etiqueta: 'Distancia (km)', tipo: 'numero' },
       { nombre: 'tiempoEstimadoMinutos', etiqueta: 'Tiempo estimado (min)', tipo: 'numero' },
-      { nombre: 'rutaGeometria', etiqueta: 'Geometría (GeoJSON)', tipo: 'texto' },
+      { nombre: 'descripcion', etiqueta: 'Descripción', tipo: 'texto', maxLength: 500 },
     ],
     columnas: (registro) => [
       texto(registro, 'nombre') || idNombre(registro),

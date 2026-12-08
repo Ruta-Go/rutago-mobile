@@ -9,6 +9,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { Button, Card, Input, useToast } from '@/components/ui';
@@ -124,7 +125,8 @@ export default function RecuperarPasswordScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <Pressable style={styles.volver} onPress={() => router.replace('/')}>
-          <Text style={styles.volverTexto}>← Volver al inicio</Text>
+          <MaterialCommunityIcons name="arrow-left" size={18} color={Colores.primario} />
+          <Text style={styles.volverTexto}>Volver al inicio</Text>
         </Pressable>
 
         <Card style={styles.tarjeta}>
@@ -244,7 +246,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Espacios.xxl,
     paddingVertical: Espacios.enorme,
   },
-  volver: { alignSelf: 'flex-start', marginBottom: Espacios.lg },
+  volver: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginBottom: Espacios.lg },
   volverTexto: {
     color: Colores.primario,
     fontSize: Tipografia.etiqueta,

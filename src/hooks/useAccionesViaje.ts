@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { CLAVES } from '@/services/consultas';
+import { detenerGpsFondo } from '@/services/gpsFondo';
 import {
   aceptarViaje,
   bajarseDeViaje,
@@ -10,6 +11,8 @@ import {
   type DatosNuevoViaje,
 } from '@/services/viajes';
 
+const ACCIONES_QUE_TERMINAN: AccionViaje[] = ['finalizar', 'cancelar'];
+
 export function useAccionesViaje() {
   const cliente = useQueryClient();
   const actualizarViajes = () => cliente.invalidateQueries({ queryKey: CLAVES.viajes });
@@ -17,7 +20,14 @@ export function useAccionesViaje() {
   const cambiarEstado = useMutation({
     mutationFn: ({ viajeId, accion }: { viajeId: number; accion: AccionViaje }) =>
       cambiarEstadoViaje(viajeId, accion),
-    onSuccess: actualizarViajes,
+    onSuccess: async (_mensaje, { accion }) => {
+      if (ACCIONES_QUE_TERMINAN.includes(accion)) {
+        await detenerGpsFondo().catch((error) =>
+          console.warn('[gps-fondo] no se pudo detener al terminar el viaje', error),
+        );
+      }
+      await actualizarViajes();
+    },
   });
 
   const bajarse = useMutation({

@@ -22,6 +22,8 @@ EXPO_PUBLIC_API_URL=https://rutago-backend-a303.onrender.com
 
 `EXPO_PUBLIC_API_URL` se incrusta en el bundle (Expo sólo expone variables `EXPO_PUBLIC_`). **Nunca pongas secretos aquí.** El cliente añade `/api` a esta URL.
 
+`EXPO_PUBLIC_OSRM_URL` es opcional: servidor OSRM con el que el formulario de rutas traza el recorrido en el mapa. Sin la variable usa `https://router.project-osrm.org`, igual que la web.
+
 3. Inicia la app:
 
 ```bash
@@ -115,19 +117,39 @@ Todos los comandos pasan sin errores: `npx tsc --noEmit` y `npm run lint` sin ha
 
 `.github/workflows/ci.yml` repite `npm ci`, `npx tsc --noEmit`, `npm run lint`, `npm test` y la exportación del bundle web en pushes y PRs de `feature-ASEG1999`, `dev` y `main`. El build/submit con EAS queda pendiente de credenciales de Expo.
 
-## EAS (preparado, sin ejecutar)
+## Publicación con EAS
 
-`eas.json` define los perfiles `development`, `preview` y `production`. Aún no se han generado binarios ni enviado nada a tiendas. Cuando exista cuenta Expo y permisos sobre el proyecto:
+El proyecto ya está enlazado a Expo (`owner` y `extra.eas.projectId` en `app.json`). `eas.json` define tres perfiles, todos contra el backend de Render:
+
+| Perfil | Para qué | Resultado |
+|---|---|---|
+| `development` | Probar push y GPS en segundo plano | APK/IPA con cliente de desarrollo |
+| `preview` | Repartir al equipo | APK instalable (Android) |
+| `production` | Tiendas | AAB (Play Store) / IPA (App Store) |
+
+**Versiones:** `version` de `app.json` es la versión visible (1.0.0). El número de compilación (`versionCode` / `buildNumber`) lo lleva EAS (`appVersionSource: "remote"`) y el perfil `production` lo sube solo en cada build; no se escribe en `app.json`.
+
+**Certificados y firma (una sola vez, con la cuenta de Expo del proyecto):**
 
 ```bash
-npx eas-cli login
-npx eas-cli init
-npx eas-cli build --profile preview --platform android
-npx eas-cli build --profile production --platform ios
-npx eas-cli submit --profile production --platform android
+npx eas-cli@latest login
+npx eas-cli@latest credentials
 ```
 
-Antes del build definitivo confirma `EXPO_PUBLIC_API_URL` y `PASSWORD_RESET_URL` con la URL del backend elegida.
+- **Android:** EAS genera y guarda el keystore en el primer `build`. No lo borres: Play Store solo acepta actualizaciones firmadas con la misma clave.
+- **iOS:** requiere una cuenta de Apple Developer de pago; EAS crea el certificado de distribución y el perfil de aprovisionamiento al iniciar sesión con ella. `ios.config.usesNonExemptEncryption: false` evita el trámite de cifrado en cada envío.
+
+**Antes de compilar:**
+
+- `development`: reinstala el cliente de desarrollo (`npx expo install expo-dev-client`); se quitó para seguir usando Expo Go.
+- Push en Android: falta `google-services.json` de Firebase (`android.googleServicesFile` en `app.json`) y la clave FCM V1 subida a EAS.
+- Confirma `EXPO_PUBLIC_API_URL` en el perfil y `PASSWORD_RESET_URL` en el backend con la URL elegida.
+
+```bash
+npx eas-cli@latest build --profile preview --platform android
+npx eas-cli@latest build --profile production --platform android
+npx eas-cli@latest submit --profile production --platform android
+```
 
 ## Sprints y cierre
 

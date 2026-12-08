@@ -8,9 +8,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
 
-import { SkeletonLista, useToast } from '@/components/ui';
+import { Marca, SkeletonLista, useToast } from '@/components/ui';
 import { Colores, Tipografia } from '@/constants/tema';
 import { volverSeguro } from '@/utils/navegacion';
 
@@ -58,7 +59,7 @@ export default function CrearNotificacionScreen() {
       setViajes(listaViajes);
     } catch (error) {
       const texto = mensajeDeError(error, 'No se pudieron cargar los destinatarios.');
-      console.error('Error al cargar destinatarios:', texto);
+      console.warn('Error al cargar destinatarios:', texto);
       mostrar(texto, { tipo: 'error' });
     } finally {
       setCargando(false);
@@ -122,10 +123,11 @@ export default function CrearNotificacionScreen() {
 
       <ScrollView style={styles.container} contentContainerStyle={styles.contenido}>
         <Pressable style={styles.volver} onPress={() => volverSeguro()}>
-          <Text style={styles.volverTexto}>← Volver</Text>
+          <MaterialCommunityIcons name="arrow-left" size={18} color={Colores.primario} />
+          <Text style={styles.volverTexto}>Volver</Text>
         </Pressable>
 
-        <Text style={styles.marca}>RUTA GO</Text>
+        <Marca />
         <Text style={styles.titulo}>Enviar notificación</Text>
         <Text style={styles.descripcion}>
           La notificación se guarda en la base de datos y se difunde por WebSocket al
@@ -273,9 +275,8 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
   contenido: { padding: 24, paddingTop: 65, paddingBottom: 40 },
   centro: { justifyContent: 'center', padding: 30 },
-  volver: { marginBottom: 22 },
+  volver: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginBottom: 22 },
   volverTexto: { color: '#087A35', fontSize: 15, fontWeight: '700' },
-  marca: { color: '#087A35', fontSize: 22, fontWeight: '900', letterSpacing: 4 },
   titulo: { color: '#202936', fontSize: 27, fontWeight: '800', marginTop: 16 },
   descripcion: { color: '#687385', fontSize: 14, marginTop: 8, lineHeight: 20 },
   ayuda: { color: '#687385', marginTop: 12 },

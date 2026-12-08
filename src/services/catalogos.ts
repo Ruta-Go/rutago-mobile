@@ -1,6 +1,7 @@
 import { isAxiosError } from 'axios';
 
 import { api, extraerLista } from '@/services/api';
+import { obtenerConCache } from '@/services/offline';
 import type { Comuna, Horario, Ruta, Vehiculo } from '@/types/rutago';
 
 export async function listarRutas(): Promise<Ruta[]> {
@@ -42,6 +43,10 @@ export async function listarBarrios(): Promise<BarrioCatalogo[]> {
     params: { paginaActual: 1, registrosPorPagina: 100 },
   });
   return extraerLista<BarrioCatalogo>(respuesta.data);
+}
+
+export async function listarBarriosConCache(): Promise<BarrioCatalogo[]> {
+  return (await obtenerConCache<BarrioCatalogo[]>('barrios', listarBarrios)).datos;
 }
 
 export async function buscarRutasPorParadas(

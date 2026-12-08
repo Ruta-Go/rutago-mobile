@@ -1,6 +1,7 @@
 /// <reference types="jest" />
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
+import { MapaIntegrado } from '@/components/mapa/MapaIntegrado';
 import { AvisoConexion } from '@/components/ui/AvisoConexion';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { Skeleton, SkeletonLista, SkeletonTarjeta } from '@/components/ui/Skeleton';
@@ -10,6 +11,10 @@ const cola = {
   pendientes: 0,
   suscriptor: null as null | ((estado: { sincronizando: boolean; pendientes: number }) => void),
 };
+
+jest.mock('react-native-webview', () => ({
+  WebView: () => null,
+}));
 
 jest.mock('@/services/conexion', () => ({
   conexionActual: () => red.enLinea,
@@ -83,6 +88,28 @@ describe('AvisoConexion', () => {
     await act(async () => cambiarRed(true));
 
     expect(screen.getByText('Todo sincronizado')).toBeTruthy();
+  });
+});
+
+describe('MapaIntegrado', () => {
+  const vehiculo = [{ latitud: 3.88, longitud: -77.03, etiqueta: 'Bus', tipo: 'vehiculo' as const }];
+
+  it('abre el mapa en pantalla completa y lo cierra', async () => {
+    await render(<MapaIntegrado puntos={vehiculo} />);
+
+    expect(screen.queryByLabelText('Cerrar mapa')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Ver mapa en pantalla completa'));
+    expect(screen.getByLabelText('Cerrar mapa')).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText('Cerrar mapa'));
+    expect(screen.queryByLabelText('Cerrar mapa')).toBeNull();
+  });
+
+  it('no ofrece pantalla completa cuando no hay nada que mostrar', async () => {
+    await render(<MapaIntegrado />);
+
+    expect(screen.getByText('Ubicación no disponible todavía')).toBeTruthy();
+    expect(screen.queryByLabelText('Ver mapa en pantalla completa')).toBeNull();
   });
 });
 

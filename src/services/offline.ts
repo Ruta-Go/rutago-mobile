@@ -1,11 +1,6 @@
-import * as SecureStore from 'expo-secure-store';
+import { almacenamiento } from '@/services/almacenamiento';
 
 const PREFIJO = 'rutago_cache_';
-
-/** Normalicé la clave porque SecureStore sólo admite caracteres simples. */
-function claveSegura(clave: string): string {
-  return `${PREFIJO}${clave.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-}
 
 /**
  * Guardé la última respuesta válida de una consulta de sólo lectura.
@@ -13,7 +8,7 @@ function claveSegura(clave: string): string {
  */
 async function guardarCache<T>(clave: string, datos: T): Promise<void> {
   try {
-    await SecureStore.setItemAsync(claveSegura(clave), JSON.stringify(datos));
+    await almacenamiento.setItem(PREFIJO + clave, JSON.stringify(datos));
   } catch (error) {
     console.warn('[offline] no se pudo guardar la caché', error);
   }
@@ -21,7 +16,7 @@ async function guardarCache<T>(clave: string, datos: T): Promise<void> {
 
 async function leerCache<T>(clave: string): Promise<T | null> {
   try {
-    const valor = await SecureStore.getItemAsync(claveSegura(clave));
+    const valor = await almacenamiento.getItem(PREFIJO + clave);
     return valor ? (JSON.parse(valor) as T) : null;
   } catch {
     return null;
@@ -45,4 +40,9 @@ export async function obtenerConCache<T>(
     if (datos !== null) return { datos, offline: true };
     throw error;
   }
+}
+
+export async function borrarCacheOffline(): Promise<void> {
+  const claves = await almacenamiento.clavesQueEmpiezanCon(PREFIJO);
+  await Promise.all(claves.map((clave) => almacenamiento.removeItem(clave)));
 }

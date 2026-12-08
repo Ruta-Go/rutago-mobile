@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -13,8 +13,9 @@ import { Colores } from '@/constants/tema';
 import { SesionProvider, useSesion } from '@/hooks/useSesion';
 import { useSincronizacionUniones } from '@/hooks/useSincronizacionUniones';
 import { iniciarSincronizacionAutomatica } from '@/services/colaOffline';
-import { clienteConsultas } from '@/services/consultas';
+import { clienteConsultas, opcionesPersistencia } from '@/services/consultas';
 import { FUENTES_ICONOS } from '@/services/fuentes';
+import '@/services/gpsFondo';
 import { GestorNotificaciones } from '@/components/notificaciones/GestorNotificaciones';
 
 void SplashScreen.preventAutoHideAsync();
@@ -85,7 +86,7 @@ export default function RootLayout() {
   }, [fuentesListas, errorFuentes]);
 
   return (
-    <QueryClientProvider client={clienteConsultas}>
+    <PersistQueryClientProvider client={clienteConsultas} persistOptions={opcionesPersistencia}>
       <ToastProvider>
         <SesionProvider>
           <StatusBar style="dark" />
@@ -105,7 +106,7 @@ export default function RootLayout() {
           </View>
         </SesionProvider>
       </ToastProvider>
-    </QueryClientProvider>
+    </PersistQueryClientProvider>
   );
 }
 
